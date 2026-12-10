@@ -88,7 +88,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
   </div>
   <div class="card">
-    <label>価格（円）</label><input name="price" inputmode="numeric">
+    <label>単価（税抜・円）</label><input name="unit_price" inputmode="numeric">
+    <p class="note" id="taxView" style="margin:4px 0 0"></p>
     <label>送料</label><select name="shipping_type"><option value="">―</option><option>送料込み（出品者負担）</option><option>着払い（落札者負担）</option><option>送料別（落札者負担・先払い）</option></select>
     <div class="row"><div><label>サイズ</label><input name="shipping_size" data-combo></div><div><label>重量</label><input name="weight" placeholder="4.5kg"></div></div>
     <label>説明</label><textarea name="description" rows="3"></textarea>
@@ -100,7 +101,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 </main>
 
 <script>
-const FIELDS = ['part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','price','shipping_type','shipping_size','weight','description','memo'];
+const FIELDS = ['part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
   part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
   maker: ['トヨタ','ホンダ','日産','ダイハツ','スズキ','マツダ','三菱','スバル','いすゞ','日野','レクサス'],
@@ -127,7 +128,7 @@ const CODE = ['model_code','katashiki_no','ruibetsu_no','color_code','engine_cod
 function norm(name, v) {
   v = (v || '').replace(/　/g, ' ');
   if (CODE.includes(name)) v = v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―]/g, '-').toUpperCase();
-  if (name === 'price') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+  if (name === 'unit_price') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
   return v.replace(/\s+/g, ' ').trim();
 }
 
@@ -205,7 +206,7 @@ async function renderList() {
     const t = document.createElement('div'); t.className = 't';
     t.innerHTML = `<b></b><br><small></small> ${it.sent ? '<span class="sent">✓Macに送信済み</span>' : ''}`;
     t.querySelector('b').textContent = [d.car_name, d.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）';
-    t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '') + (d.memo ? ` / ${d.memo}` : '');
+    t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '');
     el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
   }
 }
@@ -214,9 +215,14 @@ function openEdit(it) {
   FIELDS.forEach(k => f.elements[k].value = it ? (it.data[k] || '') : '');
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();
-  $('#btnDel').classList.toggle('hidden', !it); show('edit');
+  $('#btnDel').classList.toggle('hidden', !it); showTax(); show('edit');
 }
 $('#btnNew').onclick = () => openEdit(null);
+// 単価 → 消費税10%（1円未満切り捨て）・合計。Macに取り込むときにMacの設定で計算し直します
+const taxOf = u => Math.floor(u * 0.1 + 1e-9);
+function showTax() { const u = parseInt(norm('unit_price', $('#f').elements.unit_price.value), 10);
+  $('#taxView').textContent = isNaN(u) ? '' : `消費税 ${taxOf(u).toLocaleString()}円　合計商品代 ${(u + taxOf(u)).toLocaleString()}円（税込）`; }
+$('#f').elements.unit_price.addEventListener('input', showTax);
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
 $('#btnSave').onclick = async () => {
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));

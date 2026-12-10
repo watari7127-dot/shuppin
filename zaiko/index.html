@@ -48,7 +48,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 <script>
 const LABELS = {no:'管理番号',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const yen = n => n != null ? Number(n).toLocaleString() + '円' : '価格はお問い合わせください';
+const yen = n => n != null ? Number(n).toLocaleString() + '円<small style="font-size:12px;font-weight:normal">（税込）</small>' : '価格はお問い合わせください';
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '');
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
 const terms = s => String(s ?? '').normalize('NFKC').split(/\s+/).map(norm).filter(Boolean);
