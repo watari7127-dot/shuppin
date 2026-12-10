@@ -101,7 +101,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="fileRefLib" accept="image/*" multiple class="hidden">
   </div>
   <div class="card">
-    <label>部品名</label><input name="part_name" data-combo>
+    <label>部品名</label>
+    <div style="display:flex;gap:6px"><select name="item_type" style="width:auto"><option>単品</option><option>車両</option></select><div style="flex:1;min-width:0"><input name="part_name" data-combo></div></div>
     <label>品番（スペース区切り）</label><input name="part_numbers" data-combo autocapitalize="characters">
     <label>状態</label><input name="condition" data-combo>
     <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
@@ -135,7 +136,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 
 <script>
 const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
-const FIELDS = ['part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
+const FIELDS = ['item_type','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
   part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
   maker: ['トヨタ','ホンダ','日産','ダイハツ','スズキ','マツダ','三菱','スバル','いすゞ','日野','レクサス'],
@@ -297,7 +298,7 @@ async function renderList() {
     const t = document.createElement('div'); t.className = 't';
     t.innerHTML = `<b></b><br><small></small> ${it.sent ? '<span class="sent">✓Macに送信済み</span>' : ''}`;
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
-    t.querySelector('b').textContent = [vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）';
+    t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
     el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
   }
@@ -305,7 +306,7 @@ async function renderList() {
 function openEdit(it) {
   editing = it || null; const f = $('#f'); f.reset();
   show('edit');
-  FIELDS.forEach(k => f.elements[k].value = it ? (it.data[k] || '') : '');
+  FIELDS.forEach(k => f.elements[k].value = (it ? it.data[k] : '') || (k === 'item_type' ? '単品' : ''));
   fillVehSelect($('#itemVehicle'), it ? (it.vehicle_uid || '') : curVehicle); applyItemVehicle();
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();

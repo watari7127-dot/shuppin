@@ -39,6 +39,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
   <div class="search">
     <div class="sbox"><input id="q" type="search" autocomplete="off" placeholder="例：N-BOX JF1 0001（スペースで区切って複数入力OK）"><ul class="sug" id="sug"></ul></div>
     <select id="maker"><option value="">メーカー（すべて）</option></select>
+    <select id="itype"><option value="">単品・車両（すべて）</option><option>単品</option><option>車両</option></select>
   </div>
   <div class="count" id="count"></div>
   <div class="grid" id="grid"></div>
@@ -46,7 +47,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 </div>
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
 <script>
-const LABELS = {no:'管理番号',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
+const LABELS = {no:'管理番号',item_type:'区分',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen = n => n != null ? Number(n).toLocaleString() + '円<small style="font-size:12px;font-weight:normal">（税込）</small>' : '価格はお問い合わせください';
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '');
@@ -68,13 +69,14 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
 }).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
 function render() {
   const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
-  const list = items.filter(i => { if (mk && i.maker !== mk) return false;
+  const ty = document.getElementById('itype').value;
+  const list = items.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
     const hay = norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
     return ts.every(t => hay.includes(t)); });
   document.getElementById('count').textContent = `${list.length}件`;
   document.getElementById('grid').innerHTML = list.length ? list.map(i => `
     <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}
-    <div class="b"><div class="t">${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
+    <div class="b"><div class="t">${i.item_type === '車両' ? '<span style="background:#0b63c5;color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px">車両</span>' : ''}${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
     : '<p class="empty">該当する在庫がありません。</p>';
 }
 document.getElementById('q').addEventListener('input', () => { render(); suggest(); });
@@ -118,6 +120,7 @@ qEl.addEventListener('keydown', e => {
   else if (e.key === 'Escape') sugEl.classList.remove('open');
 });
 document.getElementById('maker').addEventListener('change', () => { render(); });
+document.getElementById('itype').addEventListener('change', () => { render(); });
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(items[+c.dataset.i]); });
 function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
