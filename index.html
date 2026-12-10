@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="出品入力">
+<meta name="theme-color" content="#1f2a37">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>出品入力（スマホ）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f5f6f8;color:#222;font-size:16px;padding-bottom:90px}
+header{position:sticky;top:0;z-index:5;background:#1f2a37;color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}header button{background:#fff2;color:#fff;border:0}
+main{padding:12px;max-width:720px;margin:0 auto}
+button{font:inherit;border:1px solid #c9ced6;background:#fff;border-radius:10px;padding:10px 14px}
+button.primary{background:#0b63c5;color:#fff;border-color:#0b63c5}button.danger{color:#c62828;border-color:#e5a4a4}
+.big{display:block;width:100%;padding:14px;font-size:17px;margin:8px 0}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0001}
+.item{display:flex;gap:10px;align-items:center}.item img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#eee}
+.item .t{flex:1;font-size:14px}.item small{color:#777}
+label{display:block;font-size:13px;color:#555;margin:10px 0 4px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff}
+.combo{position:relative}.combo input{padding-right:38px}
+.combo-btn{position:absolute;right:2px;top:2px;bottom:2px;width:34px;border:0;background:none;color:#666;padding:0;font-size:12px}
+.combo-menu{display:none;position:absolute;left:0;right:0;top:100%;z-index:20;margin:2px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid #c9ced6;border-radius:8px;box-shadow:0 4px 12px #0002;max-height:220px;overflow-y:auto}
+.combo.open .combo-menu{display:block}.combo-menu li{padding:10px 12px}.combo-menu li:active{background:#e8f0fb}.combo-menu li.empty{color:#999;font-size:13px}
+.photos{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.photos div{position:relative}.photos img{width:80px;height:80px;object-fit:cover;border-radius:8px}
+.photos button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;padding:0;border-radius:12px;background:#c62828;color:#fff;border:0;font-size:13px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px}.bar button{flex:1;padding:14px}
+.hidden{display:none}.note{font-size:13px;color:#666}.sent{color:#1b6e2a;font-size:12px}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;font-size:14px}
+</style></head>
+<body>
+<header><h1 id="htitle">出品入力</h1><button id="btnBack" class="hidden">一覧へ</button></header>
+
+<!-- 一覧 -->
+<main id="vList">
+  <button class="big primary" id="btnNew">＋ 新しく入力する</button>
+  <div id="list"></div>
+  <div class="card">
+    <b>Macに送る</b>
+    <p class="note">入力が終わったら押してください。出てきた画面で「AirDrop」→ 自分のMac を選びます。</p>
+    <button class="big primary" id="btnExport">まだ送っていないものをMacに送る（<span id="cntNew">0</span>件）</button>
+    <button class="big" id="btnExportAll">全部もう一度送る</button>
+    <button class="big danger" id="btnClearSent">送った分をスマホから消す</button>
+  </div>
+  <div class="card">
+    <b>候補（プルダウン）をMacからもらう</b>
+    <p class="note">Macの「一括取り込み」画面で作った候補ファイルを選びます（なくても使えます）。</p>
+    <input type="file" id="candFile" accept=".json,application/json">
+  </div>
+  <p class="note" id="offline"></p>
+</main>
+
+<!-- 入力 -->
+<main id="vEdit" class="hidden">
+<form id="f">
+  <div class="card">
+    <label>写真（何枚でも）</label>
+    <div class="photos" id="photos"></div>
+    <div class="row"><button type="button" id="btnCam">📷 撮る</button><button type="button" id="btnLib">🖼 写真から選ぶ</button></div>
+    <input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="fileLib" accept="image/*" multiple class="hidden">
+  </div>
+  <div class="card">
+    <label>部品名</label><input name="part_name" data-combo>
+    <label>メーカー</label><input name="maker" data-combo>
+    <label>車名</label><input name="car_name" data-combo>
+    <label>型式</label><input name="model_code" data-combo autocapitalize="characters">
+    <div class="row"><div><label>型式指定番号</label><input name="katashiki_no" data-combo inputmode="numeric"></div>
+    <div><label>類別区分番号</label><input name="ruibetsu_no" data-combo inputmode="numeric"></div></div>
+    <label>年式</label><input name="car_year" placeholder="2013年">
+    <label>グレード</label><input name="grade" data-combo>
+    <div class="row"><div><label>カラーコード</label><input name="color_code" data-combo autocapitalize="characters"></div>
+    <div><label>エンジン型式</label><input name="engine_code" data-combo autocapitalize="characters"></div></div>
+    <label>走行距離</label><input name="mileage" placeholder="85,000km">
+    <label>品番（スペース区切り）</label><input name="part_numbers" data-combo autocapitalize="characters">
+    <label>状態</label><input name="condition" data-combo>
+    <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
+  </div>
+  <div class="card">
+    <label>価格（円）</label><input name="price" inputmode="numeric">
+    <label>送料</label><select name="shipping_type"><option value="">―</option><option>送料込み（出品者負担）</option><option>着払い（落札者負担）</option><option>送料別（落札者負担・先払い）</option></select>
+    <div class="row"><div><label>サイズ</label><input name="shipping_size" data-combo></div><div><label>重量</label><input name="weight" placeholder="4.5kg"></div></div>
+    <label>説明</label><textarea name="description" rows="3"></textarea>
+    <label>メモ（保管場所など）</label><input name="memo" placeholder="棚A-3">
+  </div>
+  <button type="button" class="big danger hidden" id="btnDel">この商品を消す</button>
+</form>
+<div class="bar"><button type="button" id="btnCancel">やめる</button><button type="button" class="primary" id="btnSave">保存</button></div>
+</main>
+
+<script>
+const FIELDS = ['part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','price','shipping_type','shipping_size','weight','description','memo'];
+const DEFAULTS = {
+  part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
+  maker: ['トヨタ','ホンダ','日産','ダイハツ','スズキ','マツダ','三菱','スバル','いすゞ','日野','レクサス'],
+  condition: ['新品・未使用','未使用に近い','目立った傷や汚れなし','やや傷や汚れあり','傷や汚れあり','全体的に状態が悪い'],
+  shipping_size: ['60サイズ','80サイズ','100サイズ','120サイズ','140サイズ','160サイズ','180サイズ','200サイズ'],
+};
+const $ = s => document.querySelector(s);
+const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2000); };
+
+// ---- IndexedDB（スマホの中に保存）----
+let dbp = new Promise((ok, ng) => { const r = indexedDB.open('shuppin', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('items', {keyPath: 'uid'}); r.result.createObjectStore('kv'); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
+const tx = async (store, mode, fn) => { const db = await dbp; return new Promise((ok, ng) => { const t = db.transaction(store, mode); const s = t.objectStore(store); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ng(t.error); }); };
+const allItems = () => tx('items', 'readonly', s => s.getAll());
+const putItem = it => tx('items', 'readwrite', s => s.put(it));
+const delItem = uid => tx('items', 'readwrite', s => s.delete(uid));
+const kvGet = k => tx('kv', 'readonly', s => s.get(k));
+const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+// ---- 表記そろえ（Macと同じルール）----
+const CODE = ['model_code','katashiki_no','ruibetsu_no','color_code','engine_code','part_numbers'];
+function norm(name, v) {
+  v = (v || '').replace(/　/g, ' ');
+  if (CODE.includes(name)) v = v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―]/g, '-').toUpperCase();
+  if (name === 'price') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+  return v.replace(/\s+/g, ' ').trim();
+}
+
+// ---- プルダウン ----
+let macCands = {};
+async function candidates(name) {
+  const used = (await allItems()).map(i => i.data[name]).filter(Boolean);
+  return [...new Set([...used.reverse(), ...(macCands[name] || []), ...(DEFAULTS[name] || [])])];
+}
+document.querySelectorAll('[data-combo]').forEach(input => {
+  input.autocomplete = 'off';
+  const wrap = document.createElement('div'); wrap.className = 'combo'; input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'combo-btn'; btn.textContent = '▼';
+  const menu = document.createElement('ul'); menu.className = 'combo-menu'; wrap.append(btn, menu);
+  const open = async (filter) => {
+    const q = filter ? input.value.trim().toLowerCase() : '';
+    const list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q));
+    menu.innerHTML = list.length ? '' : '<li class="empty">候補なし（そのまま入力でOK）</li>';
+    list.forEach(v => { const li = document.createElement('li'); li.textContent = v;
+      li.addEventListener('pointerdown', e => { e.preventDefault(); input.value = v; wrap.classList.remove('open'); }); menu.appendChild(li); });
+    document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open')); wrap.classList.add('open');
+  };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); wrap.classList.contains('open') ? wrap.classList.remove('open') : open(false); });
+  input.addEventListener('focus', () => open(false));
+  input.addEventListener('input', () => open(true));
+  input.addEventListener('blur', () => setTimeout(() => wrap.classList.remove('open'), 150));
+});
+
+// ---- 写真（縮小してから保存）----
+let photos = [];  // Blob[]
+function shrink(file) {
+  return new Promise(ok => { const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => { const max = 1600, r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => ok(b || file), 'image/jpeg', 0.85); };
+    img.onerror = () => { URL.revokeObjectURL(url); ok(file); };
+    img.src = url; });
+}
+function drawPhotos() {
+  const box = $('#photos'); box.innerHTML = '';
+  photos.forEach((b, i) => { const d = document.createElement('div'); const im = document.createElement('img'); im.src = URL.createObjectURL(b);
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { photos.splice(i, 1); drawPhotos(); };
+    d.append(im, x); box.appendChild(d); });
+}
+async function addFiles(files) { for (const f of files) photos.push(await shrink(f)); drawPhotos(); }
+$('#btnCam').onclick = () => $('#fileCam').click();
+$('#btnLib').onclick = () => $('#fileLib').click();
+$('#fileCam').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('#fileLib').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+
+// ---- 画面切り替え ----
+let editing = null;
+function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit');
+  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? '出品入力' : (editing ? '編集' : '新しく入力'); window.scrollTo(0, 0); }
+async function renderList() {
+  const items = (await allItems()).sort((a, b) => b.created - a.created);
+  $('#cntNew').textContent = items.filter(i => !i.sent).length;
+  const box = $('#list'); box.innerHTML = items.length ? '' : '<p class="note">まだ入力がありません。</p>';
+  for (const it of items) {
+    const d = it.data, el = document.createElement('div'); el.className = 'card item';
+    const im = document.createElement('img'); if (it.photos[0]) im.src = URL.createObjectURL(it.photos[0]);
+    const t = document.createElement('div'); t.className = 't';
+    t.innerHTML = `<b></b><br><small></small> ${it.sent ? '<span class="sent">✓Macに送信済み</span>' : ''}`;
+    t.querySelector('b').textContent = [d.car_name, d.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）';
+    t.querySelector('small').textContent = `写真${it.photos.length}枚` + (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '') + (d.memo ? ` / ${d.memo}` : '');
+    el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
+  }
+}
+function openEdit(it) {
+  editing = it || null; const f = $('#f'); f.reset();
+  FIELDS.forEach(k => f.elements[k].value = it ? (it.data[k] || '') : '');
+  photos = it ? [...it.photos] : []; drawPhotos();
+  $('#btnDel').classList.toggle('hidden', !it); show('edit');
+}
+$('#btnNew').onclick = () => openEdit(null);
+$('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
+$('#btnSave').onclick = async () => {
+  const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
+  if (!photos.length && !data.part_name && !data.car_name) { toast('写真か部品名を入れてください'); return; }
+  const it = editing ? {...editing, data, photos, sent: false} : {uid: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)), created: Date.now(), data, photos, sent: false};
+  try { await putItem(it); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
+  toast('保存しました'); show('list'); renderList();
+};
+$('#btnDel').onclick = async () => { if (confirm('この商品を消しますか？')) { await delItem(editing.uid); show('list'); renderList(); } };
+
+// ---- Macに送る（1つのファイルにまとめてAirDrop）----
+const b64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(blob); });
+async function exportItems(all) {
+  const items = (await allItems()).filter(i => all || !i.sent);
+  if (!items.length) { toast('送るものがありません'); return; }
+  toast('ファイルを作っています…');
+  const out = { app: 'shuppin-mobile', version: 1, exported_at: new Date().toISOString(), items: [] };
+  for (const it of items) out.items.push({ uid: it.uid, created: it.created, data: it.data, photos: await Promise.all(it.photos.map(b64)) });
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); }
+  } catch (e) { if (e.name === 'AbortError') return; alert('送れませんでした: ' + e.message); return; }
+  if (confirm(`${items.length}件をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
+    for (const it of items) await putItem({ ...it, sent: true }); renderList();
+  }
+}
+$('#btnExport').onclick = () => exportItems(false);
+$('#btnExportAll').onclick = () => exportItems(true);
+$('#btnClearSent').onclick = async () => {
+  const sent = (await allItems()).filter(i => i.sent);
+  if (!sent.length) { toast('送信済みのものはありません'); return; }
+  if (!confirm(`送信済みの${sent.length}件をスマホから消します。Macに取り込めたのを確認してから押してください。`)) return;
+  for (const it of sent) await delItem(it.uid); renderList();
+};
+$('#candFile').onchange = async e => {
+  try { const j = JSON.parse(await e.target.files[0].text()); macCands = j.candidates || {}; await kvSet('macCands', macCands); toast('候補を読み込みました'); }
+  catch (er) { alert('候補ファイルを読み込めませんでした'); }
+  e.target.value = '';
+};
+
+(async () => { macCands = (await kvGet('macCands')) || {}; renderList(); })();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
+</script>
+</body></html>
