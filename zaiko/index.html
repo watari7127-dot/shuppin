@@ -32,7 +32,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 <header><h1 id="ttl">中古部品 在庫一覧</h1><small id="upd"></small></header>
 <div class="wrap">
   <div class="search">
-    <input id="q" type="search" placeholder="車名・型式・品番・部品名などで検索">
+    <input id="q" type="search" placeholder="例：N-BOX JF1 0001（スペースで区切って複数入力OK）">
     <select id="maker"><option value="">メーカー（すべて）</option></select>
   </div>
   <div class="count" id="count"></div>
@@ -44,7 +44,9 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 const LABELS = {no:'管理番号',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen = n => n != null ? Number(n).toLocaleString() + '円' : '価格はお問い合わせください';
-const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－]/g, '');
+const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '');
+// 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
+const terms = s => String(s ?? '').normalize('NFKC').split(/\s+/).map(norm).filter(Boolean);
 let items = [];
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   items = d.items || [];
@@ -57,8 +59,10 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   render();
 }).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
 function render() {
-  const q = norm(document.getElementById('q').value), mk = document.getElementById('maker').value;
-  const list = items.filter(i => (!mk || i.maker === mk) && (!q || norm([i.title, i.no, ...Object.keys(LABELS).map(k => i[k])].join(' ')).includes(q)));
+  const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
+  const list = items.filter(i => { if (mk && i.maker !== mk) return false;
+    const hay = norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
+    return ts.every(t => hay.includes(t)); });
   document.getElementById('count').textContent = `${list.length}件`;
   document.getElementById('grid').innerHTML = list.length ? list.map(i => `
     <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}
