@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中古部品 在庫一覧</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;background:#f5f6f8;color:#222}
+header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-size:19px}header small{color:#cbd2dc}
+.wrap{max-width:1200px;margin:0 auto;padding:12px}
+.search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.search input,.search select{font:inherit;font-size:16px;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff}
+.search input{flex:1;min-width:220px}
+.count{color:#666;font-size:13px;margin:4px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.card{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0002;cursor:pointer;display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#e9ecf0;display:block}
+.card .b{padding:10px;font-size:14px;flex:1;display:flex;flex-direction:column;gap:4px}
+.card .t{font-weight:bold;line-height:1.35}.card .s{color:#666;font-size:12px}
+.price{color:#d0021b;font-weight:bold;font-size:18px;margin-top:auto}
+.contact{background:#fff;border-radius:10px;padding:12px 14px;margin:14px 0;white-space:pre-wrap;font-size:14px}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:10;padding:20px 10px}
+.modal.open{display:flex}
+.box{background:#fff;border-radius:12px;max-width:900px;width:100%;padding:16px;position:relative}
+.close{position:absolute;right:10px;top:8px;font-size:26px;border:0;background:none;cursor:pointer}
+.main{width:100%;max-height:70vh;object-fit:contain;background:#111;border-radius:8px}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:70px;height:52px;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6}.thumbs img.on{opacity:1;outline:2px solid #0b63c5}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}th{width:110px;color:#555;font-weight:normal;background:#fafbfc}
+.desc{white-space:pre-wrap;font-size:14px;margin-top:10px}
+.links a{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;background:#0b63c5;color:#fff;border-radius:8px;text-decoration:none;font-size:14px}
+.empty{color:#888;text-align:center;padding:40px}
+</style></head>
+<body>
+<header><h1 id="ttl">中古部品 在庫一覧</h1><small id="upd"></small></header>
+<div class="wrap">
+  <div class="search">
+    <input id="q" type="search" placeholder="車名・型式・品番・部品名などで検索">
+    <select id="maker"><option value="">メーカー（すべて）</option></select>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="grid" id="grid"></div>
+  <div class="contact" id="contact"></div>
+</div>
+<div class="modal" id="modal"><div class="box" id="box"></div></div>
+<script>
+const LABELS = {no:'管理番号',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen = n => n != null ? Number(n).toLocaleString() + '円' : '価格はお問い合わせください';
+const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－]/g, '');
+let items = [];
+fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
+  items = d.items || [];
+  document.title = d.title || document.title; document.getElementById('ttl').textContent = d.title || '';
+  document.getElementById('upd').textContent = '最終更新：' + (d.updated_at || '');
+  document.getElementById('contact').textContent = d.contact || '';
+  const makers = [...new Set(items.map(i => i.maker).filter(Boolean))].sort();
+  document.getElementById('maker').innerHTML += makers.map(m => `<option>${esc(m)}</option>`).join('');
+  const p = new URLSearchParams(location.search); if (p.get('q')) document.getElementById('q').value = p.get('q');
+  render();
+}).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
+function render() {
+  const q = norm(document.getElementById('q').value), mk = document.getElementById('maker').value;
+  const list = items.filter(i => (!mk || i.maker === mk) && (!q || norm([i.title, i.no, ...Object.keys(LABELS).map(k => i[k])].join(' ')).includes(q)));
+  document.getElementById('count').textContent = `${list.length}件`;
+  document.getElementById('grid').innerHTML = list.length ? list.map(i => `
+    <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}
+    <div class="b"><div class="t">${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
+    : '<p class="empty">該当する在庫がありません。</p>';
+}
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('maker').addEventListener('change', render);
+document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(items[+c.dataset.i]); });
+function open(i) {
+  const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
+  document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 10px 0">${esc(i.title)}</h2>
+    ${i.photos.length ? `<img class="main" src="${esc(i.photos[0])}" alt=""><div class="thumbs">${i.photos.map((p, n) => `<img src="${esc(p)}" class="${n ? '' : 'on'}" alt="">`).join('')}</div>` : ''}
+    <div class="price">${yen(i.price)}</div>
+    ${i.links.length ? `<div class="links">${i.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}で見る</a>`).join('')}</div>` : ''}
+    <table>${rows}</table>${i.description ? `<div class="desc">${esc(i.description)}</div>` : ''}`;
+  document.getElementById('modal').classList.add('open');
+}
+document.getElementById('modal').addEventListener('click', e => {
+  const m = document.getElementById('modal');
+  if (e.target === m || e.target.classList.contains('close')) m.classList.remove('open');
+  if (e.target.closest('.thumbs img')) { m.querySelector('.main').src = e.target.src; m.querySelectorAll('.thumbs img').forEach(x => x.classList.toggle('on', x === e.target)); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('modal').classList.remove('open'); });
+</script>
+</body></html>
