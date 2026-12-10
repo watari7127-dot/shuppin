@@ -37,7 +37,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 
 <!-- 一覧 -->
 <main id="vList">
-  <button class="big primary" id="btnNew">＋ 新しく入力する</button>
+  <div class="card" style="border:2px solid #0b63c5">
+    <b>🚗 今の車両</b> <small class="note">（ここで選んだ車両の部品として入力されます）</small>
+    <select id="curVehicle" style="margin-top:6px"></select>
+    <div class="row" style="margin-top:8px"><button type="button" id="btnVehNew">＋ 車両を登録</button><button type="button" id="btnVehEdit">この車両を編集</button></div>
+  </div>
+  <button class="big primary" id="btnNew">＋ 部品を入力する</button>
   <div id="list"></div>
   <div class="card">
     <b>Macに送る</b>
@@ -54,9 +59,33 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <p class="note" id="offline"></p>
 </main>
 
+<!-- 車両 -->
+<main id="vVehicle" class="hidden">
+<form id="vf">
+  <div class="card" style="background:#fffdf5;border:1px solid #f0c36d">
+    <label>車検証・コーションプレート <small>🔒公開されません／Macで自動入力します</small></label>
+    <div class="photos" id="vrefs"></div>
+    <div class="row"><button type="button" id="btnVRefCam">📷 撮る</button><button type="button" id="btnVRefLib">🖼 写真から選ぶ</button></div>
+    <input type="file" id="fileVRefCam" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="fileVRefLib" accept="image/*" multiple class="hidden">
+    <p class="note">写真があれば、下の欄は空のままでもMacで自動入力されます。</p>
+  </div>
+  <div class="card">
+    <label>車台番号 <small>🔒非公開</small></label><input name="chassis_no" autocapitalize="characters" placeholder="JF1-1234567">
+    <div id="vehFieldsHome"></div>
+    <label>メモ（入手先など）</label><input name="memo">
+  </div>
+  <button type="button" class="big danger hidden" id="btnVehDel">この車両を消す</button>
+</form>
+<div class="bar"><button type="button" id="btnVehCancel">やめる</button><button type="button" class="primary" id="btnVehSave">保存</button></div>
+</main>
+
 <!-- 入力 -->
 <main id="vEdit" class="hidden">
 <form id="f">
+  <div class="card" style="border:2px solid #0b63c5">
+    <label>🚗 どの車両の部品？</label><select id="itemVehicle"></select>
+  </div>
   <div class="card">
     <label>写真（何枚でも）</label>
     <div class="photos" id="photos"></div>
@@ -64,7 +93,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="fileLib" accept="image/*" multiple class="hidden">
   </div>
-  <div class="card" style="background:#fffdf5;border:1px solid #f0c36d">
+  <div class="card noveh" style="background:#fffdf5;border:1px solid #f0c36d">
     <label>車検証・コーションプレート <small>🔒公開されません／Macで自動入力に使います</small></label>
     <div class="photos" id="refs"></div>
     <div class="row"><button type="button" id="btnRefCam">📷 撮る</button><button type="button" id="btnRefLib">🖼 写真から選ぶ</button></div>
@@ -73,6 +102,11 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   </div>
   <div class="card">
     <label>部品名</label><input name="part_name" data-combo>
+    <label>品番（スペース区切り）</label><input name="part_numbers" data-combo autocapitalize="characters">
+    <label>状態</label><input name="condition" data-combo>
+    <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
+  </div>
+  <div class="card noveh" id="vehFieldsCard"><div id="vehFields">
     <label>メーカー</label><input name="maker" data-combo>
     <label>車名</label><input name="car_name" data-combo>
     <label>型式</label><input name="model_code" data-combo autocapitalize="characters">
@@ -83,9 +117,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <div class="row"><div><label>カラーコード</label><input name="color_code" data-combo autocapitalize="characters"></div>
     <div><label>エンジン型式</label><input name="engine_code" data-combo autocapitalize="characters"></div></div>
     <label>走行距離</label><input name="mileage" placeholder="85,000km">
-    <label>品番（スペース区切り）</label><input name="part_numbers" data-combo autocapitalize="characters">
-    <label>状態</label><input name="condition" data-combo>
-    <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
+  </div>
+    <p class="note">車台番号がある車は、一覧の「＋車両を登録」で車両を登録しておくと、部品ごとに入力しなくて済みます。</p>
   </div>
   <div class="card">
     <label>単価（税抜・円）</label><input name="unit_price" inputmode="numeric">
@@ -101,6 +134,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 </main>
 
 <script>
+const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
 const FIELDS = ['part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
   part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
@@ -124,7 +158,7 @@ const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
 // ---- 表記そろえ（Macと同じルール）----
-const CODE = ['model_code','katashiki_no','ruibetsu_no','color_code','engine_code','part_numbers'];
+const CODE = ['chassis_no','model_code','katashiki_no','ruibetsu_no','color_code','engine_code','part_numbers'];
 function norm(name, v) {
   v = (v || '').replace(/　/g, ' ');
   if (CODE.includes(name)) v = v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―]/g, '-').toUpperCase();
@@ -135,7 +169,7 @@ function norm(name, v) {
 // ---- プルダウン ----
 let macCands = {};
 async function candidates(name) {
-  const used = (await allItems()).map(i => i.data[name]).filter(Boolean);
+  const used = [...(await allItems()).map(i => i.data[name]), ...vehicles.map(v => v.data[name])].filter(Boolean);
   return [...new Set([...used.reverse(), ...(macCands[name] || []), ...(DEFAULTS[name] || [])])];
 }
 document.querySelectorAll('[data-combo]').forEach(input => {
@@ -194,8 +228,65 @@ $('#fileLib').onchange = e => { addFiles(e.target.files); e.target.value = ''; }
 
 // ---- 画面切り替え ----
 let editing = null;
-function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit');
-  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? '出品入力' : (editing ? '編集' : '新しく入力'); window.scrollTo(0, 0); }
+function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle');
+  // 車両の欄（メーカー〜走行距離）は、部品画面と車両画面で同じものを使い回す
+  if (v === 'vehicle') $('#vehFieldsHome').appendChild($('#vehFields')); else if (v === 'edit') $('#vehFieldsCard').appendChild($('#vehFields'));
+  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? '出品入力' : v === 'vehicle' ? '車両' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
+
+// ---- 車両（車台番号ごと）----
+let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
+const vEl = k => document.querySelector(`#vehFields [name="${k}"]`);
+const newUid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+const vehLabel = v => [v.data.chassis_no || '（車台番号まだ）', v.data.car_name, v.data.model_code].filter(Boolean).join('　');
+const saveVehicles = () => Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]);
+function fillVehSelect(sel, value) {
+  sel.innerHTML = '<option value="">― 車両なし（部品ごとに入力）―</option>' + vehicles.map(v => `<option value="${v.uid}">${vehLabel(v).replace(/</g, '&lt;')}</option>`).join('');
+  sel.value = vehicles.some(v => v.uid === value) ? value : '';
+}
+function renderVehicles() { fillVehSelect($('#curVehicle'), curVehicle); $('#btnVehEdit').disabled = !curVehicle; }
+$('#curVehicle').onchange = e => { curVehicle = e.target.value; saveVehicles(); renderVehicles(); };
+function drawVRefs() {
+  const box = $('#vrefs'); box.innerHTML = '';
+  vrefs.forEach((b, i) => { const d = document.createElement('div'); const im = document.createElement('img'); im.src = URL.createObjectURL(b);
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { vrefs.splice(i, 1); drawVRefs(); };
+    d.append(im, x); box.appendChild(d); });
+}
+function openVehicle(v) {
+  editingVeh = v || null; const vf = $('#vf'); vf.reset(); show('vehicle');
+  vf.elements.chassis_no.value = v ? (v.data.chassis_no || '') : ''; vf.elements.memo.value = v ? (v.data.memo || '') : '';
+  VFIELDS.forEach(k => vEl(k).value = v ? (v.data[k] || '') : '');
+  vrefs = v ? [...(v.refs || [])] : []; drawVRefs();
+  $('#btnVehDel').classList.toggle('hidden', !v);
+}
+$('#btnVehNew').onclick = () => openVehicle(null);
+$('#btnVehEdit').onclick = () => openVehicle(vehicles.find(v => v.uid === curVehicle));
+$('#btnVehCancel').onclick = () => { show('list'); renderList(); };
+$('#btnVRefCam').onclick = () => $('#fileVRefCam').click();
+$('#btnVRefLib').onclick = () => $('#fileVRefLib').click();
+const addVRefs = async files => { for (const f of files) vrefs.push(await shrink(f, 2000)); drawVRefs(); };
+$('#fileVRefCam').onchange = e => { addVRefs(e.target.files); e.target.value = ''; };
+$('#fileVRefLib').onchange = e => { addVRefs(e.target.files); e.target.value = ''; };
+$('#btnVehSave').onclick = async () => {
+  const vf = $('#vf'), data = { chassis_no: norm('chassis_no', vf.elements.chassis_no.value), memo: vf.elements.memo.value.trim() };
+  VFIELDS.forEach(k => data[k] = norm(k, vEl(k).value));
+  if (!data.chassis_no && !vrefs.length) { toast('車台番号か、車検証の写真を入れてください'); return; }
+  if (data.chassis_no && vehicles.some(v => v.data.chassis_no === data.chassis_no && v !== editingVeh)) { toast('この車台番号はもう登録されています'); return; }
+  if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs });
+  else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
+  try { await saveVehicles(); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
+  toast('車両を保存しました。この車両の部品を入力できます'); show('list'); renderVehicles(); renderList();
+};
+$('#btnVehDel').onclick = async () => {
+  const n = (await allItems()).filter(i => i.vehicle_uid === editingVeh.uid).length;
+  if (!confirm(`この車両を消しますか？${n ? `\n（この車両の部品${n}件は消えず、「車両なし」になります）` : ''}`)) return;
+  for (const it of (await allItems()).filter(i => i.vehicle_uid === editingVeh.uid)) {
+    VFIELDS.forEach(k => it.data[k] = it.data[k] || editingVeh.data[k] || ''); it.data.chassis_no = editingVeh.data.chassis_no; delete it.vehicle_uid; await putItem(it); }
+  vehicles = vehicles.filter(v => v !== editingVeh); if (curVehicle === editingVeh.uid) curVehicle = '';
+  await saveVehicles(); show('list'); renderVehicles(); renderList();
+};
+// 部品画面：車両を選ぶと、車両の欄と車検証の写真欄を隠す
+function applyItemVehicle() { const has = !!$('#itemVehicle').value; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.toggle('hidden', has)); }
+$('#itemVehicle').onchange = applyItemVehicle;
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
   $('#cntNew').textContent = items.filter(i => !i.sent).length;
@@ -205,14 +296,17 @@ async function renderList() {
     const im = document.createElement('img'); if (it.photos[0]) im.src = URL.createObjectURL(it.photos[0]);
     const t = document.createElement('div'); t.className = 't';
     t.innerHTML = `<b></b><br><small></small> ${it.sent ? '<span class="sent">✓Macに送信済み</span>' : ''}`;
-    t.querySelector('b').textContent = [d.car_name, d.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）';
-    t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '');
+    const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
+    t.querySelector('b').textContent = [vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）';
+    t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
     el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
   }
 }
 function openEdit(it) {
   editing = it || null; const f = $('#f'); f.reset();
+  show('edit');
   FIELDS.forEach(k => f.elements[k].value = it ? (it.data[k] || '') : '');
+  fillVehSelect($('#itemVehicle'), it ? (it.vehicle_uid || '') : curVehicle); applyItemVehicle();
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();
   $('#btnDel').classList.toggle('hidden', !it); showTax(); show('edit');
@@ -226,8 +320,10 @@ $('#f').elements.unit_price.addEventListener('input', showTax);
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
 $('#btnSave').onclick = async () => {
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
-  if (!photos.length && !refs.length && !data.part_name && !data.car_name) { toast('写真か部品名を入れてください'); return; }
-  const it = editing ? {...editing, data, photos, refs, sent: false} : {uid: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)), created: Date.now(), data, photos, refs, sent: false};
+  const vehicle_uid = $('#itemVehicle').value;
+  if (vehicle_uid) VFIELDS.forEach(k => data[k] = '');   // 車両の情報は車両から受け継ぐ
+  if (!photos.length && !refs.length && !data.part_name && !data.car_name && !vehicle_uid) { toast('写真か部品名を入れてください'); return; }
+  const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false} : {uid: newUid(), created: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
   try { await putItem(it); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
   toast('保存しました'); show('list'); renderList();
 };
@@ -239,8 +335,15 @@ async function exportItems(all) {
   const items = (await allItems()).filter(i => all || !i.sent);
   if (!items.length) { toast('送るものがありません'); return; }
   toast('ファイルを作っています…');
-  const out = { app: 'shuppin-mobile', version: 1, exported_at: new Date().toISOString(), items: [] };
-  for (const it of items) out.items.push({ uid: it.uid, created: it.created, data: it.data, photos: await Promise.all(it.photos.map(b64)), refs: await Promise.all((it.refs || []).map(b64)) });
+  const out = { app: 'shuppin-mobile', version: 2, exported_at: new Date().toISOString(), vehicles: [], items: [] };
+  // 送る部品の車両も一緒に送る（車台番号・車検証の写真）
+  for (const v of vehicles.filter(v => items.some(i => i.vehicle_uid === v.uid)))
+    out.vehicles.push({ uid: v.uid, data: v.data, refs: await Promise.all((v.refs || []).map(b64)) });
+  for (const it of items) {
+    const vh = vehicles.find(v => v.uid === it.vehicle_uid), data = { ...it.data };
+    if (vh) { VFIELDS.forEach(k => data[k] = vh.data[k] || ''); data.chassis_no = vh.data.chassis_no || ''; }
+    out.items.push({ uid: it.uid, created: it.created, vehicle_uid: vh ? vh.uid : '', data, photos: await Promise.all(it.photos.map(b64)), refs: await Promise.all((it.refs || []).map(b64)) });
+  }
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
@@ -266,7 +369,7 @@ $('#candFile').onchange = async e => {
   e.target.value = '';
 };
 
-(async () => { macCands = (await kvGet('macCands')) || {}; renderList(); })();
+(async () => { macCands = (await kvGet('macCands')) || {}; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
 </script>
 </body></html>
