@@ -7,6 +7,7 @@
 header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-size:19px}header small{color:#cbd2dc}
 .wrap{max-width:1200px;margin:0 auto;padding:12px}
 .search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.search select{min-width:170px;cursor:pointer}
 .search input,.search select{font:inherit;font-size:16px;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff}
 .search input{width:100%}
 .sbox{position:relative;flex:1;min-width:220px}
@@ -57,8 +58,11 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   document.title = d.title || document.title; document.getElementById('ttl').textContent = d.title || '';
   document.getElementById('upd').textContent = '最終更新：' + (d.updated_at || '');
   document.getElementById('contact').textContent = d.contact || '';
-  const makers = [...new Set(items.map(i => i.maker).filter(Boolean))].sort();
-  document.getElementById('maker').innerHTML += makers.map(m => `<option>${esc(m)}</option>`).join('');
+  // 主なメーカーは常に選べるようにし、在庫のあるメーカーには件数を付ける
+  const MAIN = ['トヨタ','レクサス','日産','ホンダ','マツダ','スバル','スズキ','ダイハツ','三菱','いすゞ','日野','三菱ふそう','UDトラックス'];
+  const cnt = {}; items.forEach(i => { if (i.maker) cnt[i.maker] = (cnt[i.maker] || 0) + 1; });
+  const makers = [...new Set([...MAIN, ...Object.keys(cnt).sort()])];
+  document.getElementById('maker').innerHTML += makers.map(m => `<option value="${esc(m)}">${esc(m)}（${cnt[m] || 0}件）</option>`).join('');
   const p = new URLSearchParams(location.search); if (p.get('q')) document.getElementById('q').value = p.get('q');
   render();
 }).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
@@ -113,7 +117,7 @@ qEl.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && lis[sugActive]) { e.preventDefault(); pick(lis[sugActive].dataset.v); }
   else if (e.key === 'Escape') sugEl.classList.remove('open');
 });
-document.getElementById('maker').addEventListener('change', render);
+document.getElementById('maker').addEventListener('change', () => { render(); });
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(items[+c.dataset.i]); });
 function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
