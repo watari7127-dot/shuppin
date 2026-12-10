@@ -117,7 +117,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>グレード</label><input name="grade" data-combo>
     <div class="row"><div><label>カラーコード</label><input name="color_code" data-combo autocapitalize="characters"></div>
     <div><label>エンジン型式</label><input name="engine_code" data-combo autocapitalize="characters"></div></div>
-    <label>走行距離</label><input name="mileage" placeholder="85,000km">
+    <label>走行距離（km）</label><input name="mileage" inputmode="numeric" autocomplete="off" placeholder="85000">
   </div>
     <p class="note">車台番号がある車は、一覧の「＋車両を登録」で車両を登録しておくと、部品ごとに入力しなくて済みます。</p>
   </div>
@@ -163,7 +163,7 @@ const CODE = ['chassis_no','model_code','katashiki_no','ruibetsu_no','color_code
 function norm(name, v) {
   v = (v || '').replace(/　/g, ' ');
   if (CODE.includes(name)) v = v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―]/g, '-').toUpperCase();
-  if (name === 'unit_price') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+  if (name === 'unit_price' || name === 'mileage') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
   return v.replace(/\s+/g, ' ').trim();
 }
 
@@ -323,6 +323,8 @@ const taxOf = u => Math.floor(u * 0.1 + 1e-9);
 function showTax() { const u = parseInt(norm('unit_price', $('#f').elements.unit_price.value), 10);
   $('#taxView').textContent = isNaN(u) ? '' : `消費税 ${taxOf(u).toLocaleString()}円　合計商品代 ${(u + taxOf(u)).toLocaleString()}円（税込）`; }
 $('#f').elements.unit_price.addEventListener('input', showTax);
+// 走行距離：入力中に全角数字を半角に、数字以外は消す
+document.querySelectorAll('input[name=mileage]').forEach(el => el.addEventListener('input', () => { const v = norm('mileage', el.value); if (v !== el.value) el.value = v; }));
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
 $('#btnSave').onclick = async () => {
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
