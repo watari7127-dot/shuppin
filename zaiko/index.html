@@ -8,7 +8,11 @@ header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-s
 .wrap{max-width:1200px;margin:0 auto;padding:12px}
 .search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .search input,.search select{font:inherit;font-size:16px;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff}
-.search input{flex:1;min-width:220px}
+.search input{width:100%}
+.sbox{position:relative;flex:1;min-width:220px}
+.sug{display:none;position:absolute;left:0;right:0;top:100%;z-index:5;margin:2px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid #c9ced6;border-radius:8px;box-shadow:0 4px 12px #0002;max-height:300px;overflow-y:auto}
+.sug.open{display:block}.sug li{padding:10px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}.sug li:hover,.sug li.act{background:#e8f0fb}
+.sug small{color:#888;white-space:nowrap}.sug b{font-weight:normal}
 .count{color:#666;font-size:13px;margin:4px 0 10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .card{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0002;cursor:pointer;display:flex;flex-direction:column}
@@ -32,7 +36,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 <header><h1 id="ttl">中古部品 在庫一覧</h1><small id="upd"></small></header>
 <div class="wrap">
   <div class="search">
-    <input id="q" type="search" placeholder="例：N-BOX JF1 0001（スペースで区切って複数入力OK）">
+    <div class="sbox"><input id="q" type="search" autocomplete="off" placeholder="例：N-BOX JF1 0001（スペースで区切って複数入力OK）"><ul class="sug" id="sug"></ul></div>
     <select id="maker"><option value="">メーカー（すべて）</option></select>
   </div>
   <div class="count" id="count"></div>
@@ -69,7 +73,46 @@ function render() {
     <div class="b"><div class="t">${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
     : '<p class="empty">該当する在庫がありません。</p>';
 }
-document.getElementById('q').addEventListener('input', render);
+document.getElementById('q').addEventListener('input', () => { render(); suggest(); });
+
+// ---- 入力中の候補（2つ目・3つ目の言葉も、前の言葉に合う在庫から候補を出す）----
+const SUG_FIELDS = ['car_name','model_code','katashiki_no','ruibetsu_no','engine_code','part_name','maker','grade','color_code','part_numbers'];
+const qEl = document.getElementById('q'), sugEl = document.getElementById('sug');
+let sugActive = -1;
+function suggest() {
+  const raw = qEl.value.normalize('NFKC'), endsSpace = /\s$/.test(raw);
+  const words = raw.split(/\s+/).filter(Boolean);
+  const cur = endsSpace ? '' : (words.pop() || ''), prev = words.map(norm), c = norm(cur);
+  const mk = document.getElementById('maker').value;
+  const pool = items.filter(i => (!mk || i.maker === mk) && prev.every(t => norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' ')).includes(t)));
+  const seen = new Map();
+  for (const i of pool) for (const f of SUG_FIELDS) {
+    const vals = f === 'part_numbers' ? String(i[f] || '').split(/\s+/) : [i[f]];
+    for (const v of vals) { if (!v) continue; const n = norm(v);
+      if ((c && !n.includes(c)) || prev.includes(n)) continue;
+      const key = f + '|' + n; if (!seen.has(key)) seen.set(key, {v, f, n, cnt: 0, starts: c && n.startsWith(c)}); seen.get(key).cnt++; }
+  }
+  const list = [...seen.values()].sort((a, b) => (b.starts - a.starts) || (b.cnt - a.cnt)).slice(0, 12);
+  if (!list.length || document.activeElement !== qEl) { sugEl.classList.remove('open'); return; }
+  sugEl.innerHTML = list.map((x, k) => `<li data-v="${esc(x.v)}"><b>${esc(x.v)}</b><small>${LABELS[x.f]}・${x.cnt}件</small></li>`).join('');
+  sugActive = -1; sugEl.classList.add('open');
+}
+function pick(v) {
+  const words = qEl.value.normalize('NFKC').split(/\s+/).filter(Boolean);
+  if (!/\s$/.test(qEl.value.normalize('NFKC')) && words.length) words.pop();
+  qEl.value = [...words, v].join(' ') + ' ';
+  render(); suggest(); qEl.focus();
+}
+sugEl.addEventListener('pointerdown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(li.dataset.v); } });
+qEl.addEventListener('focus', suggest);
+qEl.addEventListener('blur', () => setTimeout(() => sugEl.classList.remove('open'), 150));
+qEl.addEventListener('keydown', e => {
+  const lis = [...sugEl.querySelectorAll('li')];
+  if (!sugEl.classList.contains('open') || !lis.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugActive = Math.max(0, Math.min(lis.length - 1, sugActive + (e.key === 'ArrowDown' ? 1 : -1))); lis.forEach((l, i) => l.classList.toggle('act', i === sugActive)); }
+  else if (e.key === 'Enter' && lis[sugActive]) { e.preventDefault(); pick(lis[sugActive].dataset.v); }
+  else if (e.key === 'Escape') sugEl.classList.remove('open');
+});
 document.getElementById('maker').addEventListener('change', render);
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(items[+c.dataset.i]); });
 function open(i) {
