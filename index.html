@@ -102,7 +102,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   </div>
   <div class="card">
     <label>部品名</label>
-    <div style="display:flex;gap:6px"><select name="item_type" style="width:auto"><option>単品</option><option>車両</option></select><div style="flex:1;min-width:0"><input name="part_name" data-combo></div></div>
+    <div style="display:flex;gap:6px"><select name="item_type" style="width:auto"><option>単品</option><option>車両</option><option>車両無</option></select><div style="flex:1;min-width:0"><input name="part_name" data-combo></div></div>
     <label>品番（スペース区切り）</label><input name="part_numbers" data-combo autocapitalize="characters">
     <label>状態</label><input name="condition" data-combo>
     <label>動作確認</label><select name="operation"><option value="">―</option><option>動作確認済み</option><option>未確認</option><option>ジャンク（部品取り）</option></select>
@@ -288,6 +288,9 @@ $('#btnVehDel').onclick = async () => {
 // 部品画面：車両を選ぶと、車両の欄と車検証の写真欄を隠す
 function applyItemVehicle() { const has = !!$('#itemVehicle').value; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.toggle('hidden', has)); }
 $('#itemVehicle').onchange = applyItemVehicle;
+// 「車両無」を選んだら、車両の選択を外す
+$('#f').elements.item_type.addEventListener('change', e => { const no = e.target.value === '車両無';
+  if (no) $('#itemVehicle').value = ''; $('#itemVehicle').disabled = no; applyItemVehicle(); });
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
   $('#cntNew').textContent = items.filter(i => !i.sent).length;
@@ -307,7 +310,9 @@ function openEdit(it) {
   editing = it || null; const f = $('#f'); f.reset();
   show('edit');
   FIELDS.forEach(k => f.elements[k].value = (it ? it.data[k] : '') || (k === 'item_type' ? '単品' : ''));
-  fillVehSelect($('#itemVehicle'), it ? (it.vehicle_uid || '') : curVehicle); applyItemVehicle();
+  fillVehSelect($('#itemVehicle'), it ? (it.vehicle_uid || '') : curVehicle);
+  $('#itemVehicle').disabled = f.elements.item_type.value === '車両無'; if ($('#itemVehicle').disabled) $('#itemVehicle').value = '';
+  applyItemVehicle();
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();
   $('#btnDel').classList.toggle('hidden', !it); showTax(); show('edit');
