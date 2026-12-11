@@ -407,6 +407,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
     if (k === 'digit') el.setAttribute('inputmode', 'numeric');
     else if (k === 'code') { el.setAttribute('inputmode', 'url'); el.setAttribute('autocapitalize', 'characters'); }   // iPhone：英数キーボードが出る
     el.style.imeMode = 'disabled'; };
+  // 部品名・車名・グレード・メーカーは日本語入力のまま（変換しない・ふつうのキーボード）
+  document.querySelectorAll('input[name=part_name],input[name=car_name],input[name=grade],input[name=maker]').forEach(el => { el.lang = 'ja'; el.setAttribute('inputmode', 'text'); el.setAttribute('autocapitalize', 'off'); });
   document.querySelectorAll('input').forEach(setup);
   document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing) fix(e.target); });
   document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT') setTimeout(() => fix(e.target), 0); });
