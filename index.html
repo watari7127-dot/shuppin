@@ -413,6 +413,20 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
   document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing) fix(e.target); });
   document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT') setTimeout(() => fix(e.target), 0); });
   document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') fix(e.target); });
+  // Enter を押したら、保存せずに次の欄（右どなり）へ移る。日本語の変換を確定するときの Enter は、そのまま確定に使う
+  let lastComp = 0;
+  document.addEventListener('compositionend', () => lastComp = Date.now());
+  const canFocus = el => !el.disabled && !el.readOnly && el.type !== 'hidden' && el.type !== 'file' && el.type !== 'checkbox' && el.type !== 'radio' && el.offsetParent !== null;
+  document.addEventListener('keydown', e => {
+    const el = e.target;
+    if (e.key !== 'Enter' || el.tagName !== 'INPUT' || !el.form || ['submit','button','checkbox','radio','file'].includes(el.type)) return;
+    if (e.isComposing || e.keyCode === 229 || Date.now() - lastComp < 80) return;   // 変換中・確定直後
+    e.preventDefault(); fix(el);
+    const all = [...el.form.querySelectorAll('input, select, textarea')].filter(canFocus);
+    const next = all[all.indexOf(el) + 1];
+    if (next) { next.focus(); if (next.select && next.tagName === 'INPUT') next.select(); } else el.blur();
+  });
+  document.querySelectorAll('form input').forEach(el => el.setAttribute('enterkeyhint', 'next'));
 })();
 </script>
 </body></html>
