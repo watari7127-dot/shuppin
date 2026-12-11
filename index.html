@@ -210,7 +210,12 @@ function drawPhotos() {
     const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { photos.splice(i, 1); drawPhotos(); };
     d.append(im, x); box.appendChild(d); });
 }
-async function addFiles(files) { for (const f of files) photos.push(await shrink(f)); drawPhotos(); }
+// 写真の縮小が終わるまで「保存」を待たせる
+let busy = Promise.resolve();
+const track = pr => { busy = busy.then(() => pr); toast('写真を読み込み中…'); return pr; };
+// 選んだファイルは先に配列にコピーする（入力欄をすぐ空にすると、2枚目以降が消えるため）
+const pick = (input, fn) => { const fs = Array.from(input.files || []); input.value = ''; if (fs.length) track(fn(fs)); };
+async function addFiles(files) { for (const f of files) { photos.push(await shrink(f)); drawPhotos(); } }
 function drawRefs() {
   const box = $('#refs'); box.innerHTML = '';
   refs.forEach((b, i) => { const d = document.createElement('div'); const im = document.createElement('img'); im.src = URL.createObjectURL(b);
@@ -220,12 +225,12 @@ function drawRefs() {
 async function addRefs(files) { for (const f of files) refs.push(await shrink(f, 2000)); drawRefs(); }
 $('#btnRefCam').onclick = () => $('#fileRefCam').click();
 $('#btnRefLib').onclick = () => $('#fileRefLib').click();
-$('#fileRefCam').onchange = e => { addRefs(e.target.files); e.target.value = ''; };
-$('#fileRefLib').onchange = e => { addRefs(e.target.files); e.target.value = ''; };
+$('#fileRefCam').onchange = e => pick(e.target, addRefs);
+$('#fileRefLib').onchange = e => pick(e.target, addRefs);
 $('#btnCam').onclick = () => $('#fileCam').click();
 $('#btnLib').onclick = () => $('#fileLib').click();
-$('#fileCam').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-$('#fileLib').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('#fileCam').onchange = e => pick(e.target, addFiles);
+$('#fileLib').onchange = e => pick(e.target, addFiles);
 
 // ---- 画面切り替え ----
 let editing = null;
@@ -265,9 +270,10 @@ $('#btnVehCancel').onclick = () => { show('list'); renderList(); };
 $('#btnVRefCam').onclick = () => $('#fileVRefCam').click();
 $('#btnVRefLib').onclick = () => $('#fileVRefLib').click();
 const addVRefs = async files => { for (const f of files) vrefs.push(await shrink(f, 2000)); drawVRefs(); };
-$('#fileVRefCam').onchange = e => { addVRefs(e.target.files); e.target.value = ''; };
-$('#fileVRefLib').onchange = e => { addVRefs(e.target.files); e.target.value = ''; };
+$('#fileVRefCam').onchange = e => pick(e.target, addVRefs);
+$('#fileVRefLib').onchange = e => pick(e.target, addVRefs);
 $('#btnVehSave').onclick = async () => {
+  await busy;  // 写真の読み込みが終わってから保存
   const vf = $('#vf'), data = { chassis_no: norm('chassis_no', vf.elements.chassis_no.value), memo: vf.elements.memo.value.trim() };
   VFIELDS.forEach(k => data[k] = norm(k, vEl(k).value));
   if (!data.chassis_no && !vrefs.length) { toast('車台番号か、車検証の写真を入れてください'); return; }
@@ -327,6 +333,7 @@ $('#f').elements.unit_price.addEventListener('input', showTax);
 document.querySelectorAll('input[name=mileage]').forEach(el => el.addEventListener('input', () => { const v = norm('mileage', el.value); if (v !== el.value) el.value = v; }));
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
 $('#btnSave').onclick = async () => {
+  await busy;  // 写真の読み込みが終わってから保存
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
   const vehicle_uid = $('#itemVehicle').value;
   if (vehicle_uid) VFIELDS.forEach(k => data[k] = '');   // 車両の情報は車両から受け継ぐ
