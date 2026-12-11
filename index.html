@@ -387,4 +387,30 @@ $('#candFile').onchange = async e => {
 (async () => { macCands = (await kvGet('macCands')) || {}; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
 </script>
+<script>
+// 数字・英字の欄は、自動で半角（英数）にする。全角で打っても半角に直る
+(() => {
+  const CODE = ['chassis_no','model_code','color_code','engine_code','part_numbers','sku'];          // 英字＋数字（大文字にそろえる）
+  const DIGIT = ['katashiki_no','ruibetsu_no','unit_price','mileage'];                               // 数字だけ
+  const SOFT = ['car_year','weight','shipping_size'];                                                // 数字・英字だけ半角に（漢字はそのまま）
+  const toHalf = s => s.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const kind = el => { const n = el.name || '';
+    if (DIGIT.includes(n) || /_price$/.test(n)) return 'digit';
+    if (CODE.includes(n)) return 'code';
+    if (SOFT.includes(n)) return 'soft'; return ''; };
+  const fix = el => { const k = kind(el); if (!k || el.readOnly) return; let v = toHalf(el.value);
+    if (k === 'digit') v = v.replace(/\D/g, '');
+    if (k === 'code') v = v.replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').toUpperCase();
+    if (v !== el.value) { const p = el.selectionStart, d = el.value.length - v.length; el.value = v; try { el.setSelectionRange(p - d, p - d); } catch (e) {} } };
+  const setup = el => { const k = kind(el); if (!k || el.dataset.half) return; el.dataset.half = 1;
+    el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false;
+    if (k === 'digit') el.setAttribute('inputmode', 'numeric');
+    else if (k === 'code') { el.setAttribute('inputmode', 'url'); el.setAttribute('autocapitalize', 'characters'); }   // iPhone：英数キーボードが出る
+    el.style.imeMode = 'disabled'; };
+  document.querySelectorAll('input').forEach(setup);
+  document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing) fix(e.target); });
+  document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT') setTimeout(() => fix(e.target), 0); });
+  document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') fix(e.target); });
+})();
+</script>
 </body></html>
