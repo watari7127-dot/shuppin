@@ -78,7 +78,12 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
+const PAGE_VER = '1797071689';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
+  // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
+  if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
+    const u = new URLSearchParams(location.search); u.set('v', d.page_ver); location.replace(location.pathname + '?' + u + location.hash); return;
+  }
   items = d.items || []; cars = d.cars || [];
   const p0 = new URLSearchParams(location.search);
   view = p0.has('all') ? 'all' : p0.has('cars') ? 'cars' : p0.has('sale') ? 'sale' : (items.some(i => i.featured) || cars.some(c => c.featured)) ? 'star' : 'all';  // おすすめがある時は、最初はおすすめだけ表示
