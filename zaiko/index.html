@@ -71,7 +71,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const yen = n => n != null ? Number(n).toLocaleString() + '円<small style="font-size:12px;font-weight:normal">（税込）</small>' : '価格はお問い合わせください';
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '').replace(/ロワ/g, 'ロア');  // ロワアーム・ロアーアームも「ロアアーム」で見つかる
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
-const terms = s => String(s ?? '').normalize('NFKC').split(/\s+/).map(norm).filter(Boolean);
+const terms = s => String(s ?? '').normalize('NFKC').replace(/[。、，！？!?]/g, ' ').split(/\s+/).map(norm).filter(Boolean);
 let items = [], phone = '', itemNote = '';
 const telHref = () => 'tel:' + phone.normalize('NFKC').replace(/[^\d+]/g, '');
 const telBtn = no => phone ? `<a class="tel" href="${telHref()}">📞 電話で問い合わせる <small>${esc(phone)}</small></a>${no ? `<div style="font-size:13px;color:#666;margin-top:4px">お電話の際は「管理番号 ${esc(no)}」とお伝えください</div>` : ''}` : '';
@@ -79,7 +79,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797106567';
+const PAGE_VER = '1797107058';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
