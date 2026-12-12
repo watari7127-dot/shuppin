@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-8</p>
+  <p class="note" style="text-align:center">版 12/12-9</p>
 </main>
 
 <!-- 車両 -->
@@ -317,7 +317,7 @@ $('#btnVehSave').onclick = async () => {
   VFIELDS.forEach(k => data[k] = norm(k, vEl(k).value));
   if (!data.chassis_no && !vrefs.length) { toast('車台番号か、車検証の写真を入れてください'); return; }
   if (data.chassis_no && vehicles.some(v => v.data.chassis_no === data.chassis_no && v !== editingVeh)) { toast('この車台番号はもう登録されています'); return; }
-  if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs });
+  if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs, sent: false });   // 直した車両はもう一度Macに送る
   else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
   const veh = editingVeh || vehicles[0]; let linked = 0;
   if (data.chassis_no) for (const it of (await allItems()).filter(i => !i.vehicle_uid && !i.sent && i.data.chassis_no === data.chassis_no && i.data.item_type !== '車両無')) {
@@ -361,7 +361,7 @@ $('#f').elements.item_type.addEventListener('change', e => { const no = e.target
   if (no) $('#itemVehicle').value = ''; $('#itemVehicle').disabled = no; applyItemVehicle(); });
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
-  $('#cntNew').textContent = $('#cntWait').textContent = $('#netWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => DIRECT && !v.sent).length;
+  $('#cntNew').textContent = $('#cntWait').textContent = $('#netWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => !v.sent).length;
   const box = $('#list'); box.innerHTML = items.length ? '' : '<p class="note">まだ入力がありません。</p>';
   for (const it of items) {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
@@ -440,9 +440,10 @@ async function payloadFor(items, extraVehicles = []) {
 }
 async function exportItems(all) {
   const items = (await allItems()).filter(i => all || !i.sent);
-  if (!items.length) { toast('送るものがありません'); return; }
+  const vs = vehicles.filter(v => all || !v.sent);   // 登録・直した車両も送る（車台番号などをあとから入れたとき）
+  if (!items.length && !vs.length) { toast('送るものがありません'); return; }
   toast('ファイルを作っています…');
-  const out = await payloadFor(items);
+  const out = await payloadFor(items, vs);
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
@@ -450,8 +451,9 @@ async function exportItems(all) {
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); }
   } catch (e) { if (e.name === 'AbortError') return; alert('送れませんでした: ' + e.message); return; }
-  if (confirm(`${items.length}件をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
-    for (const it of items) await putItem({ ...it, sent: true }); renderList();
+  if (confirm(`${items.length ? items.length + '件' : ''}${vs.length ? (items.length ? '・' : '') + '車両' + vs.length + '台' : ''}をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
+    for (const it of items) await putItem({ ...it, sent: true });
+    vs.forEach(v => v.sent = true); await saveVehicles(); renderList();
   }
 }
 // ---- Mac直送（テザリング・同じWi‑Fiで、Macの出品管理表から開いたとき）----
