@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797116430';
+const PAGE_VER = '1797116596';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -420,19 +420,20 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
       if (rec) { rec.stop(); return; }
       if (!SR) { input.focus(); say(KBD + SETTING); return; }   // この端末のブラウザは🎤ボタンに対応していない
       try { rec = new SR(); } catch (e) { input.focus(); say(KBD + SETTING); return; }
-      rec.lang = 'ja-JP'; rec.interimResults = true;
-      let text = '', err = '';
-      rec.onresult = e => { text = Array.from(e.results).map(r => r[0].transcript).join('').replace(/[。、]/g, ' ').trim(); input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+      rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;   // iPhone・iPadのSafariは、こちらの方が聞き取りやすい
+      let text = '', err = '', tm = 0;
+      const stopIn = ms => { clearTimeout(tm); tm = setTimeout(() => rec && rec.stop(), ms); };
+      rec.onresult = e => { text = Array.from(e.results).map(r => r[0].transcript).join('').replace(/[。、]/g, ' ').trim(); input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); stopIn(2000); };   // 2秒だまったら終わり
       rec.onerror = e => { err = e.error; };
-      rec.onend = () => { end();
+      rec.onend = () => { clearTimeout(tm); end();
         if (err === 'not-allowed') { input.focus(); say('🎤 マイクが許可されていません。' + KBD + '<br><small>🎤ボタンを使うには：「設定」→「アプリ」→「Safari」→「マイク」を「確認」か「許可」にしてください。</small>'); }
         else if (err === 'service-not-allowed' || err === 'audio-capture') { input.focus(); say('🎤 この端末の設定では🎤ボタンが使えません。' + KBD + '<br><small>「設定」→「Siri」で Siri をオンにすると🎤ボタンも使えるようになることがあります。</small>' + SETTING, 14000); }
         else if (err === 'network') { input.focus(); say('📶 電波が弱いため聞き取れませんでした。' + KBD); }
-        else if (!text) say('聞き取れませんでした。もう一度🎤を押して、はっきり話してください。', 5000);
+        else if (!text) { input.focus(); say('聞き取れませんでした。もう一度🎤を押して話すか、' + KBD.replace('👉 ', '') + SETTING, 14000); }
         else if (input.form) input.form.submit();   // Macの一覧などは、そのまま検索
       };
       window.voiceQ = true;  // 声で検索した、と記録する
-      try { rec.start(); b.textContent = '⏹'; b.style.background = '#fde2e2'; input.placeholder = '🎙 どうぞ話してください…'; say('🎙 どうぞ話してください（例：アルト ドア）', 4000); }
+      try { rec.start(); b.textContent = '⏹'; b.style.background = '#fde2e2'; input.placeholder = '🎙 どうぞ話してください…'; say('🎙 どうぞ話してください（例：アルト ドア）', 4000); stopIn(7000); }   // 7秒たっても何も入らなければ止めて、キーボードの🎤を案内
       catch (e) { end(); input.focus(); say(KBD + SETTING); }
     });
   });
