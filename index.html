@@ -31,6 +31,9 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px}.bar button{flex:1;padding:14px}
 .hidden{display:none}.note{font-size:13px;color:#666}.sent{color:#1b6e2a;font-size:12px}
 .netbar{position:sticky;top:calc(env(safe-area-inset-top) + 48px);z-index:4;background:#fff4e0;border-bottom:2px solid #f0a020;padding:10px 14px;font-size:14px}.netbar b{color:#a05a00}.netbar ol{margin:6px 0 0;padding-left:20px;line-height:1.7}.netbar.ok{background:#e6f6e8;border-color:#2e9a42}
+.viewer{position:fixed;inset:0;background:#000e;z-index:60;display:flex;align-items:center;justify-content:center}.viewer img{max-width:100vw;max-height:80vh;object-fit:contain}
+.viewer .vb{position:fixed;top:45%;background:none;border:0;color:#fff;font-size:44px;padding:10px 16px}.viewer .vt{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 20px);left:0;right:0;text-align:center;color:#fff;font-size:15px}
+.viewer .vx{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:12px;background:#fff3;color:#fff;border:0;font-size:16px}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;font-size:14px}
 </style></head>
 <body>
@@ -72,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-4</p>
+  <p class="note" style="text-align:center">版 12/12-5</p>
 </main>
 
 <!-- 車両 -->
@@ -335,8 +338,23 @@ async function renderList() {
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
+    if (it.photos.length) im.onclick = e => { e.stopPropagation(); viewPhotos(it.photos); };   // 写真を押すと、その商品の写真を全部見られる
     el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
   }
+}
+// 写真を大きく見る（← → か、左右にスワイプでめくる。どこかを押すと閉じる）
+function viewPhotos(blobs, start = 0) {
+  const urls = blobs.map(b => URL.createObjectURL(b)); let cur = start, x0 = null;
+  const v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = '<img><button class="vb" style="left:0">‹</button><button class="vb" style="right:0">›</button><div class="vt"></div><button class="vx">✕ 閉じる</button>';
+  const img = v.querySelector('img'), [bl, br] = v.querySelectorAll('.vb');
+  const go = i => { cur = (i + urls.length) % urls.length; img.src = urls[cur]; v.querySelector('.vt').textContent = urls.length > 1 ? `${cur + 1} / ${urls.length}（左右にスワイプでめくる）` : ''; };
+  if (urls.length < 2) bl.style.display = br.style.display = 'none';
+  bl.onclick = e => { e.stopPropagation(); go(cur - 1); }; br.onclick = e => { e.stopPropagation(); go(cur + 1); };
+  v.addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive: true });
+  v.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { v.dataset.swiped = '1'; go(cur + (dx < 0 ? 1 : -1)); } });
+  v.onclick = () => { if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); urls.forEach(URL.revokeObjectURL); };
+  document.body.appendChild(v); go(start);
 }
 function openEdit(it) {
   editing = it || null; const f = $('#f'); f.reset();
