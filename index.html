@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-7</p>
+  <p class="note" style="text-align:center">版 12/13-8</p>
 </main>
 
 <!-- 車両 -->
@@ -571,9 +571,11 @@ $('#btnVoiceApply').onclick = voiceApply;
 $('#btnVoiceUndo').onclick = () => { if (!voiceUndo) return; const f = $('#f'); FIELDS.forEach(k => f.elements[k].value = voiceUndo[k]); showTax(); voiceUndo = null;
   $('#btnVoiceUndo').classList.add('hidden'); $('#voiceNote').textContent = '↩ 元に戻しました'; };
 // 🎤ボタン：ブラウザの音声認識が使えればそれで。使えない画面では、キーボードの🎤を案内
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// iPhone・iPadのSafariは🎤ボタン（音声認識）で文字が入らないことが多い → 最初からキーボードの🎤を案内する
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const SR = IOS ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
 let vrec = null, vtimer = 0;
-const kbdVoice = () => { $('#voiceNote').textContent = '👉 下の枠をタップ → キーボードの 🎤（マイク）を押して話す → 終わったら「✍ 各欄に入れる」を押してください。'; $('#voiceText').focus(); };
+const kbdVoice = () => { $('#voiceNote').textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）'; $('#voiceText').focus(); };
 const voiceBtn = on => { $('#btnVoice').textContent = on ? '⏹ 聞いています…（押すと止まる）' : '🎤 話して入力'; $('#btnVoice').classList.toggle('rec', on); };
 $('#btnVoice').onclick = () => {
   if (vrec) { vrec.stop(); return; }
@@ -647,7 +649,7 @@ $('#btnVVoiceUndo').onclick = () => { if (!vvUndo) return; for (const k in vvUnd
 function micButton(btn, area, note, apply) {
   let rec = null, tm = 0;
   const label = btn.textContent;
-  const kbd = () => { note.textContent = '👉 下の枠をタップ → キーボードの 🎤（マイク）を押して話す → 終わったら「✍ 各欄に入れる」を押してください。'; area.focus(); };
+  const kbd = () => { note.textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）'; area.focus(); };
   const state = on => { btn.textContent = on ? '⏹ 聞いています…（押すと止まる）' : label; btn.classList.toggle('rec', on); };
   btn.onclick = () => {
     if (rec) { rec.stop(); return; }
