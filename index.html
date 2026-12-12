@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-1</p>
+  <p class="note" style="text-align:center">版 12/13-2</p>
 </main>
 
 <!-- 車両 -->
@@ -219,6 +219,7 @@ function norm(name, v) {
   v = (v || '').replace(/　/g, ' ');
   if (CODE.includes(name)) v = v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―]/g, '-').toUpperCase();
   if (name === 'unit_price' || name === 'mileage') v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+  if (name !== 'description') v = v.replace(/[。．]+\s*$/, '');
   return v.replace(/\s+/g, ' ').trim();
 }
 
@@ -234,7 +235,7 @@ document.querySelectorAll('[data-combo]').forEach(input => {
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'combo-btn'; btn.textContent = '▼';
   const menu = document.createElement('ul'); menu.className = 'combo-menu'; wrap.append(btn, menu);
   const open = async (filter) => {
-    const q = filter ? input.value.trim().toLowerCase() : '';
+    const q = filter ? input.value.replace(/[。、，．]/g, '').trim().toLowerCase() : '';
     let list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q) || (window.partNorm && partNorm(v).includes(partNorm(q))));
     // 部品名は、標準の部品名（頭の文字・言い換えで探す）も出す
     if (input.name === 'part_name' && window.partSuggest) list = partRank([...new Set([...list, ...partSuggest(q)])], q);
@@ -245,7 +246,8 @@ document.querySelectorAll('[data-combo]').forEach(input => {
   };
   btn.addEventListener('pointerdown', e => { e.preventDefault(); wrap.classList.contains('open') ? wrap.classList.remove('open') : open(false); });
   input.addEventListener('focus', () => open(false));
-  input.addEventListener('input', () => open(true));
+  // キーボードの🎤で話すと最後に「。」が付くことがある → 消す（「ドア。」だと候補が出ないため）
+  input.addEventListener('input', () => { if (/[。．]$/.test(input.value)) input.value = input.value.replace(/[。．]+$/, ''); open(true); });
   input.addEventListener('blur', () => setTimeout(() => wrap.classList.remove('open'), 150));
 });
 
@@ -529,6 +531,12 @@ function voiceApply() {
   showTax();
   $('#voiceNote').textContent = done.length ? '✅ 入れました：' + done.join('・') + '　（違うところは手で直してください）' : '🤔 分かる言葉がありませんでした。もう一度話すか、手で入れてください。';
   $('#btnVoiceUndo').classList.toggle('hidden', !done.length);
+  // 「ドア」だけなど、右・左や前・後ろが決まっていないときは、部品名の候補を開いて選んでもらう
+  const pn = f.elements.part_name;
+  if (got.part_name && window.partSuggest && !partSuggest(got.part_name).includes(got.part_name) && partSuggest(got.part_name).length) {
+    $('#voiceNote').textContent += '　👇 部品名の候補から選べます';
+    pn.scrollIntoView({ block: 'center' }); setTimeout(() => pn.dispatchEvent(new Event('input')), 300);
+  }
 }
 function voiceReset() { $('#voiceText').value = ''; $('#voiceNote').textContent = ''; $('#btnVoiceUndo').classList.add('hidden'); voiceUndo = null; if (vrec) vrec.abort(); }
 $('#btnVoiceApply').onclick = voiceApply;

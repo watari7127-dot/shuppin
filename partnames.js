@@ -86,7 +86,7 @@ const PARTS = [
 ];
 
 // ひらがな・カタカナ・全角半角・大文字小文字・ゃ等の違いを気にせず比べる
-const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・ー\-]/g, '').replace(/[ぃぇ]/g, c => ({ 'ぃ': 'い', 'ぇ': 'え' })[c]);
+const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[。、，,．!?！？]/g, '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・ー\-]/g, '').replace(/[ぃぇ]/g, c => ({ 'ぃ': 'い', 'ぇ': 'え' })[c]);
 const SIDES = { '右': ['右', 'みぎ', 'r', '運転席', 'うんてんせき'], '左': ['左', 'ひだり', 'l', '助手席', 'じょしゅせき'] };
 const POS = { 'フロント': ['フロント', 'ふろんと', '前', 'まえ', 'f'], 'リア': ['リア', 'りあ', '後', 'うしろ', 'リヤ'] };
 
