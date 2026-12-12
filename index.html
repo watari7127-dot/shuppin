@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-6</p>
+  <p class="note" style="text-align:center">版 12/12-7</p>
 </main>
 
 <!-- 車両 -->
@@ -182,7 +182,13 @@ let dbp = new Promise((ok, ng) => { const r = indexedDB.open('shuppin', 1);
   r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
 const tx = async (store, mode, fn) => { const db = await dbp; return new Promise((ok, ng) => { const t = db.transaction(store, mode); const s = t.objectStore(store); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => ng(t.error); }); };
 const allItems = () => tx('items', 'readonly', s => s.getAll());
-const putItem = it => tx('items', 'readwrite', s => s.put(it));
+// iPhoneのSafariは、一度しまった写真をもう一度しまうと失敗することがある（Safariの不具合）。
+// 失敗したら写真を作り直して、もう一度しまう
+const fresh = async b => (b instanceof Blob) ? new Blob([await b.arrayBuffer()], { type: b.type || 'image/jpeg' }) : b;
+const freshAll = async list => Promise.all((list || []).map(fresh));
+const putItemRaw = it => tx('items', 'readwrite', s => s.put(it));
+const putItem = async it => { try { return await putItemRaw(it); } catch (e) {
+  console.warn('save retry', e); it.photos = await freshAll(it.photos); it.refs = await freshAll(it.refs); return putItemRaw(it); } };
 const delItem = uid => tx('items', 'readwrite', s => s.delete(uid));
 const kvGet = k => tx('kv', 'readonly', s => s.get(k));
 const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
@@ -274,7 +280,8 @@ let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
 const vEl = k => document.querySelector(`#vehFields [name="${k}"]`);
 const newUid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
 const vehLabel = v => [v.data.chassis_no || '（車台番号まだ）', v.data.car_name, v.data.model_code].filter(Boolean).join('　');
-const saveVehicles = () => Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]);
+const saveVehicles = async () => { try { await Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]); } catch (e) {
+  console.warn('save retry', e); for (const v of vehicles) v.refs = await freshAll(v.refs); await Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]); } };
 function fillVehSelect(sel, value) {
   sel.innerHTML = '<option value="">― 車両なし（部品ごとに入力）―</option>' + vehicles.map(v => `<option value="${v.uid}">${vehLabel(v).replace(/</g, '&lt;')}</option>`).join('');
   sel.value = vehicles.some(v => v.uid === value) ? value : '';
@@ -310,7 +317,7 @@ $('#btnVehSave').onclick = async () => {
   if (data.chassis_no && vehicles.some(v => v.data.chassis_no === data.chassis_no && v !== editingVeh)) { toast('この車台番号はもう登録されています'); return; }
   if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs });
   else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
-  try { await saveVehicles(); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
+  try { await saveVehicles(); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
   toast('車両を保存しました。この車両の部品を入力できます'); show('list'); renderVehicles(); renderList(); syncNow();
 };
 $('#btnVehDel').onclick = async () => {
@@ -386,7 +393,7 @@ $('#btnSave').onclick = async () => {
   if (vehicle_uid) VFIELDS.forEach(k => data[k] = '');   // 車両の情報は車両から受け継ぐ
   if (!photos.length && !refs.length && !data.part_name && !data.car_name && !vehicle_uid) { toast('写真か部品名を入れてください'); return; }
   const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
-  try { await putItem(it); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
+  try { await putItem(it); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
   toast(DIRECT ? '保存しました。Macに送ります…' : '保存しました'); show('list'); renderList(); syncNow();
 };
 $('#btnDel').onclick = async () => { if (confirm('この商品を消しますか？')) { await delItem(editing.uid); show('list'); renderList(); } };
