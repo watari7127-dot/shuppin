@@ -75,22 +75,23 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-5</p>
+  <p class="note" style="text-align:center">版 12/12-6</p>
 </main>
 
 <!-- 車両 -->
 <main id="vVehicle" class="hidden">
 <form id="vf">
   <div class="card" style="background:#fffdf5;border:1px solid #f0c36d">
-    <label>車検証・コーションプレート <small>🔒公開されません／Macで自動入力します</small></label>
+    <label>車検証・コーションプレート <small>🔒公開されません（記録用にMacへ送ります）</small></label>
     <div class="photos" id="vrefs"></div>
     <div class="row"><button type="button" id="btnVRefCam">📷 撮る</button><button type="button" id="btnVRefLib">🖼 写真から選ぶ</button></div>
     <input type="file" id="fileVRefCam" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="fileVRefLib" accept="image/*" multiple class="hidden">
-    <p class="note">写真があれば、下の欄は空のままでもMacで自動入力されます。</p>
+    <p class="note">写真を撮っても、文字は自動では入りません。下の欄に入力してください。</p>
   </div>
   <div class="card">
     <label>車台番号 <small>🔒非公開</small></label><input name="chassis_no" autocapitalize="characters" placeholder="JF1-1234567">
+    <p class="note" style="margin:4px 0 0">📷 手で打たなくても入れられます：この欄を<b>1回押す → もう1回押す →「テキストをスキャン」</b>（四角に線のマーク）を選び、カメラをコーションプレートの車台番号に向けて「挿入」。ほかの欄も同じやり方で入れられます。</p>
     <div id="vehFieldsHome"></div>
     <label>メモ（入手先など）</label><input name="memo">
   </div>
@@ -114,7 +115,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="fileLib" accept="image/*" multiple class="hidden">
   </div>
   <div class="card noveh" style="background:#fffdf5;border:1px solid #f0c36d">
-    <label>車検証・コーションプレート <small>🔒公開されません／Macで自動入力に使います</small></label>
+    <label>車検証・コーションプレート <small>🔒公開されません（記録用にMacへ送ります）</small></label>
     <div class="photos" id="refs"></div>
     <div class="row"><button type="button" id="btnRefCam">📷 撮る</button><button type="button" id="btnRefLib">🖼 写真から選ぶ</button></div>
     <input type="file" id="fileRefCam" accept="image/*" capture="environment" class="hidden">
