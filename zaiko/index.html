@@ -52,7 +52,7 @@ header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-r
 <header><a class="htel" id="htel" hidden>📞 電話</a><h1 id="ttl">中古部品 在庫一覧</h1><small id="upd"></small></header>
 <div class="wrap">
   <div class="search">
-    <div class="sbox"><input id="q" type="search" autocomplete="off" placeholder="例：N-BOX JF1 0001（スペースで区切って複数入力OK）"><ul class="sug" id="sug"></ul></div>
+    <div class="sbox"><input id="q" type="search" autocomplete="off" placeholder="例：N-BOX JF1 0001／中古車 ホンダ（スペースで区切って複数OK）"><ul class="sug" id="sug"></ul></div>
     <select id="maker"><option value="">メーカー（すべて）</option></select>
     <select id="itype"><option value="">単品・車両（すべて）</option><option>単品</option><option>車両</option><option>車両無</option></select>
   </div>
@@ -127,7 +127,11 @@ function render() {
   const list = base.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
     const hay = norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
     return ts.every(t => hay.includes(t)); });
-  const topCars = v === 'star' ? favCars : [];  // おすすめの部品取り車を先頭に
+  // 検索中は、販売車両（中古車）・部品取り車も、メーカー・車名・型式・年式・色・走行距離などで探して先頭に出す
+  const carHit = c => { if (mk && c.maker !== mk) return false; if (ty === '単品' || ty === '車両無') return false; if (ty === '車両' && c.kind !== '販売車両') return false;
+    const hay = norm([carName(c), c.maker, c.car_name, c.model_code, c.car_year, c.grade, c.color_code, c.engine_code, c.mileage, c.kind, c.kind === '販売車両' ? '中古車 販売車両 車両' : '部品取り車'].join(' '));
+    return ts.every(t => hay.includes(t)); };
+  const topCars = v === 'star' ? favCars : searching ? cars.filter(carHit).sort((a, b) => (b.kind === '販売車両') - (a.kind === '販売車両')) : [];  // おすすめ・検索に合う車を先頭に
   document.getElementById('count').textContent = topCars.length ? `車両 ${topCars.length}台・部品 ${list.length}件` : `${list.length}件`;
   document.getElementById('grid').innerHTML = topCars.map(carCard).join('') + (list.length || topCars.length ? list.map(i => `
     <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}${i.photos.length > 1 ? `<span class="pcnt">📷 ${i.photos.length}枚</span>` : ''}
