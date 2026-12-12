@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-3</p>
+  <p class="note" style="text-align:center">版 12/13-4</p>
 </main>
 
 <!-- 車両 -->
@@ -335,8 +335,22 @@ function openVehicle(v) {
   $('#btnVehDel').classList.toggle('hidden', !v);
   // 登録済みの車両：この車両の部品を入力・一覧
   $('#vehParts').classList.toggle('hidden', !v);
-  if (v) allItems().then(a => { const ps = a.filter(i => i.vehicle_uid === v.uid);
-    $('#vehPartList').textContent = ps.length ? `この車両の部品（iPhoneにあるもの）${ps.length}件：` + ps.map(i => i.data.part_name || '（名前なし）').join('、') : 'この車両の部品は、まだiPhoneにありません。'; });
+  if (v) drawVehParts(v);
+  if (v && DIRECT) refreshCands().then(() => { if (editingVeh && editingVeh.uid === v.uid && !$('#vVehicle').classList.contains('hidden')) drawVehParts(editingVeh); });   // Macの最新の部品を取り直す
+}
+// この車両の部品：Macに入っているもの（管理番号つき）＋ iPhoneでまだ送っていないもの
+const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+async function drawVehParts(v) {
+  const mine = (await allItems()).filter(i => i.vehicle_uid === v.uid);
+  const wait = mine.filter(i => !i.sent), mp = v.macParts;
+  const row = (th, t, sub) => `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #eee">${th ? `<img src="${th}" style="width:52px;height:40px;object-fit:cover;border-radius:6px;flex:none">` : '<span style="width:52px;height:40px;background:#eee;border-radius:6px;flex:none"></span>'}<div style="flex:1;font-size:14px;color:#222">${t}${sub ? `<br><small style="color:#777">${sub}</small>` : ''}</div></div>`;
+  let h = '';
+  if (mp) h += `<b style="color:#222">💻 Macに入っている部品 ${mp.length}件</b>` + (mp.length ? mp.map(p => row(p.thumb, `${escH(p.sku)}　${escH(p.name || '（部品名なし）')}`, [p.type && p.type !== '単品' ? p.type : '', p.memo].filter(Boolean).map(escH).join(' / '))).join('') : '<p style="margin:4px 0">まだありません</p>');
+  else if (mine.length) h += `この車両の部品（iPhoneにあるもの）${mine.length}件：` + mine.map(i => escH(i.data.part_name || '（名前なし）')).join('、');
+  if (mp && wait.length) h += `<b style="color:#222;display:block;margin-top:8px">📱 iPhoneでまだMacに送っていない部品 ${wait.length}件</b>` + wait.map(i => row(i.photos[0] ? URL.createObjectURL(i.photos[0]) : '', escH(i.data.part_name || '（部品名なし）'), '未送信')).join('');
+  if (!h) h = 'この車両の部品は、まだありません。';
+  if (!mp && !DIRECT) h += '<br><small>Macで入れた部品も見るには、Macで作った「スマホ用候補.json」を一覧の画面で読み込んでください。</small>';
+  $('#vehPartList').innerHTML = h;
 }
 $('#btnVehPart').onclick = async () => { curVehicle = editingVeh.uid; await saveVehicles(); renderVehicles(); openEdit(null); };
 $('#btnVehNew').onclick = () => openVehicle(null);
@@ -645,7 +659,7 @@ async function syncNow(manual) {
   try {
     await macFetch('sync.php');   // つながっているか
     setStatus(true, '🟢 Macにつながっています');
-    if (!gotCands) { try { macCands = (await macFetch('sync.php?candidates=1')).candidates || {}; await kvSet('macCands', macCands); await applyMacVehicles(); gotCands = true; } catch (e) {} }
+    if (!gotCands) { try { await refreshCands(); gotCands = true; } catch (e) {} }
     // 車両だけ先に登録したもの
     for (const v of vehicles.filter(v => !v.sent)) {
       await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([], [v])) });
@@ -688,13 +702,15 @@ $('#btnClearSent').onclick = async () => {
   toast('スマホから消しました'); renderList();
 };
 // Macの車両をスマホの車両一覧に入れる（Macで入れた車台番号・車名なども、スマホの空欄に入れる）
+async function refreshCands() { if (!DIRECT) return; try { macCands = (await macFetch('sync.php?candidates=1')).candidates || {}; await kvSet('macCands', macCands); await applyMacVehicles(); } catch (e) {} }
 async function applyMacVehicles() {
   const list = macCands.vehicle_list || []; let changed = false;
   for (const mv of list) {
-    const { uid, thumbs, ...data } = mv;
+    const { uid, thumbs, parts, ...data } = mv;
     let v = vehicles.find(x => x.uid === uid) || (data.chassis_no && vehicles.find(x => x.data.chassis_no === data.chassis_no));
-    if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], macThumbs: thumbs || [], sent: true, fromMac: true }); changed = true; continue; }
+    if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], macThumbs: thumbs || [], macParts: parts, sent: true, fromMac: true }); changed = true; continue; }
     if (JSON.stringify(v.macThumbs || []) !== JSON.stringify(thumbs || [])) { v.macThumbs = thumbs || []; changed = true; }
+    if (parts && JSON.stringify(v.macParts || null) !== JSON.stringify(parts)) { v.macParts = parts; changed = true; }
     // 送信済みの車両はMacの内容に合わせる（Macで直した内容が正しい）。まだ送っていない直しがあるときは、空欄だけ埋める
     for (const k of ['chassis_no', ...VFIELDS]) { const mk = data[k] || ''; if (mk !== (v.data[k] || '')) { v.data[k] = mk; changed = true; } }
     if (!v.sent) { v.sent = true; changed = true; }   // Macにある車両なので、送り直さなくてよい
