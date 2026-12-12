@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-10</p>
+  <p class="note" style="text-align:center">版 12/12-11</p>
 </main>
 
 <!-- 車両 -->
@@ -220,7 +220,7 @@ document.querySelectorAll('[data-combo]').forEach(input => {
     const q = filter ? input.value.trim().toLowerCase() : '';
     let list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q) || (window.partNorm && partNorm(v).includes(partNorm(q))));
     // 部品名は、標準の部品名（頭の文字・言い換えで探す）も出す
-    if (input.name === 'part_name' && window.partSuggest) list = [...new Set([...list, ...partSuggest(q)])];
+    if (input.name === 'part_name' && window.partSuggest) list = partRank([...new Set([...list, ...partSuggest(q)])], q);
     menu.innerHTML = list.length ? '' : '<li class="empty">候補なし（そのまま入力でOK）</li>';
     list.forEach(v => { const li = document.createElement('li'); li.textContent = v;
       li.addEventListener('pointerdown', e => { e.preventDefault(); input.value = v; wrap.classList.remove('open'); input.dispatchEvent(new Event('change')); }); menu.appendChild(li); });

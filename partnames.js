@@ -69,7 +69,8 @@ const PARTS = [
   ['オーディオ', '', 'デッキ', 'CDデッキ', 'ラジオ'],
   ['ステアリングホイール', '', 'ハンドル', 'ステアリング'],
   ['コンビネーションスイッチ', '', 'ウインカースイッチ', 'ライトスイッチ', 'ワイパースイッチ'],
-  ['パワーウインドウスイッチ', '', 'パワーウィンドウスイッチ', 'PWスイッチ', 'ウインドウスイッチ'],
+  ['パワーウインドウ メインスイッチ', '', 'メインスイッチ', 'マスタースイッチ', 'ウインドスイッチ', 'ウインドウスイッチ', 'ウィンドウスイッチ', 'パワーウインドウスイッチ', 'パワーウィンドウスイッチ', 'PWスイッチ', '集中スイッチ', '運転席スイッチ'],
+  ['パワーウインドウ サブスイッチ', '', 'サブスイッチ', 'ウインドスイッチ', 'ウインドウスイッチ', 'ウィンドウスイッチ', 'パワーウインドウスイッチ', 'パワーウィンドウスイッチ', 'PWスイッチ', '助手席スイッチ'],
   ['ブロアモーター', '', 'ブロワモーター', 'ブロアファン', 'ヒーターファン'],
   ['エアコンパネル', '', 'エアコンスイッチ', 'ヒーターコントロールパネル'],
   ['ルームミラー', '', 'バックミラー'],
@@ -98,7 +99,7 @@ for (const [base, pos, ...aliases] of PARTS) {
       keys.add(norm(sk) + bk);
       for (const pk of (POS[p] || [])) { keys.add(norm(sk) + norm(pk) + bk); keys.add(norm(pk) + bk); }
     }
-    LIST.push({ name, keys: [...keys] });
+    LIST.push({ name, base: norm(base), keys: [...keys] });
   }
 }
 
@@ -108,11 +109,16 @@ window.partSuggest = q => {
   if (!n) return LIST.map(x => x.name);
   const first = [], rest = [], mid = [];
   for (const x of LIST) {
-    if (norm(x.name).startsWith(n)) first.push(x.name);              // 標準名の頭に一致
+    if (norm(x.name).startsWith(n) || x.base.startsWith(n)) first.push(x.name);   // 標準名の頭に一致（右・左・前後を除いた名前でも）
     else if (x.keys.some(k => k.startsWith(n))) rest.push(x.name);     // 言い換え・読みの頭に一致
     else if (x.keys.some(k => k.includes(n))) mid.push(x.name);        // 途中に含む（例：ドア → スライドドア）
   }
   return [...first, ...rest, ...mid];
 };
 window.partNorm = norm;
+/** 候補を並べ替え：頭の文字で一致するものを上に（同じなら元の順） */
+window.partRank = (list, q) => { const n = norm(q); if (!n) return list;
+  const std = new Map(LIST.map(x => [x.name, x]));
+  const score = v => { const x = std.get(v); return norm(v).startsWith(n) || (x && x.base.startsWith(n)) ? 0 : x && x.keys.some(k => k.startsWith(n)) ? 1 : 2; };
+  return list.map((v, i) => [score(v), i, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
 })();
