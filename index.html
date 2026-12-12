@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-8</p>
+  <p class="note" style="text-align:center">版 12/13-9</p>
 </main>
 
 <!-- 車両 -->
@@ -574,8 +574,14 @@ $('#btnVoiceUndo').onclick = () => { if (!voiceUndo) return; const f = $('#f'); 
 // iPhone・iPadのSafariは🎤ボタン（音声認識）で文字が入らないことが多い → 最初からキーボードの🎤を案内する
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const SR = IOS ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+// iPhone・iPadは🎤ボタンを「枠を押したのと同じ」ラベルにする（ボタンから枠に移すと、キーボードが出ないことがあるため）
+if (IOS) [['#btnVoice', 'voiceText'], ['#btnVVoice', 'vVoiceText']].forEach(([b, t]) => { const old = $(b); if (!old) return;
+  const l = document.createElement('label'); l.id = old.id; l.htmlFor = t; l.className = old.className;
+  l.textContent = '🎤 話して入力（キーボードの🎤を使います）';
+  l.style.cssText = 'display:block;text-align:center;border:1px solid #c9ced6;border-radius:10px;background:#fff;color:#222;padding:14px;font-size:17px;margin:0 0 6px;cursor:pointer';
+  old.replaceWith(l); });
 let vrec = null, vtimer = 0;
-const kbdVoice = () => { $('#voiceNote').textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）'; $('#voiceText').focus(); };
+const kbdVoice = () => { $('#voiceNote').textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）';  setTimeout(() => $('#voiceText').focus(), 0); };
 const voiceBtn = on => { $('#btnVoice').textContent = on ? '⏹ 聞いています…（押すと止まる）' : '🎤 話して入力'; $('#btnVoice').classList.toggle('rec', on); };
 $('#btnVoice').onclick = () => {
   if (vrec) { vrec.stop(); return; }
@@ -649,7 +655,7 @@ $('#btnVVoiceUndo').onclick = () => { if (!vvUndo) return; for (const k in vvUnd
 function micButton(btn, area, note, apply) {
   let rec = null, tm = 0;
   const label = btn.textContent;
-  const kbd = () => { note.textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）'; area.focus(); };
+  const kbd = () => { note.textContent = '👇 キーボードの 🎤（マイク）を押して話してください → 終わったら「✍ 各欄に入れる」を押します。（キーボードが出ないときは下の枠を押してください）'; setTimeout(() => area.focus(), 0); };
   const state = on => { btn.textContent = on ? '⏹ 聞いています…（押すと止まる）' : label; btn.classList.toggle('rec', on); };
   btn.onclick = () => {
     if (rec) { rec.stop(); return; }
