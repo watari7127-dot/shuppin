@@ -54,6 +54,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <b>🚗 今の車両</b> <small class="note">（ここで選んだ車両の部品として入力されます）</small>
     <select id="curVehicle" style="margin-top:6px"></select>
     <div class="row" style="margin-top:8px"><button type="button" id="btnVehNew">＋ 車両を登録</button><button type="button" id="btnVehEdit">この車両を開く</button></div>
+    <button type="button" id="btnVehLoad" style="margin-top:8px;width:100%">📄 Macの車両を読み込む（スマホ用候補.json を選ぶ）</button>
+    <p class="note" id="vehLoadNote" style="margin:4px 0 0"></p>
   </div>
   <div class="card hidden" id="directCard" style="border:2px solid #1b6e2a">
     <b>🖥 Mac直送</b> <span id="macStatus" class="note">Macを探しています…</span>
@@ -77,7 +79,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-16</p>
+  <p class="note" style="text-align:center">版 12/12-17</p>
 </main>
 
 <!-- 車両 -->
@@ -296,7 +298,10 @@ function fillVehSelect(sel, value) {
   sel.innerHTML = '<option value="">― 車両なし（部品ごとに入力）―</option>' + vehicles.map(v => `<option value="${v.uid}">${vehLabel(v).replace(/</g, '&lt;')}</option>`).join('');
   sel.value = vehicles.some(v => v.uid === value) ? value : '';
 }
-function renderVehicles() { fillVehSelect($('#curVehicle'), curVehicle); $('#btnVehEdit').disabled = !curVehicle; }
+function renderVehicles() { fillVehSelect($('#curVehicle'), curVehicle); $('#btnVehEdit').disabled = !curVehicle;
+  const n = (macCands.vehicle_list || []).length;
+  $('#vehLoadNote').textContent = n ? `Macの車両 ${n}台を読み込み済み。Macで車両を増やしたら、もう一度読み込んでください。` : '⚠️ Macで登録した車両は、まだ読み込んでいません。Macの「スマホから一括取り込み」→「候補ファイルを作る」でできたファイルをAirDropで送り、上のボタンで選んでください。';
+  $('#btnVehLoad').classList.toggle('hidden', DIRECT); $('#vehLoadNote').classList.toggle('hidden', DIRECT); }
 $('#curVehicle').onchange = e => { curVehicle = e.target.value; saveVehicles(); renderVehicles(); };
 function drawVRefs() {
   const box = $('#vrefs'); box.innerHTML = '';
@@ -553,7 +558,7 @@ async function applyMacVehicles() {
   if (changed) { await saveVehicles(); }
   renderVehicles(); renderList(); return list.length;
 }
-$('#btnCand').onclick = () => $('#candFile').click();
+$('#btnCand').onclick = $('#btnVehLoad').onclick = () => $('#candFile').click();
 $('#candFile').onchange = async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
   if (!f) return;
