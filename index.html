@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-12</p>
+  <p class="note" style="text-align:center">版 12/12-13</p>
 </main>
 
 <!-- 車両 -->
@@ -483,7 +483,7 @@ async function syncNow(manual) {
   try {
     await macFetch('sync.php');   // つながっているか
     setStatus(true, '🟢 Macにつながっています');
-    if (!gotCands) { try { macCands = (await macFetch('sync.php?candidates=1')).candidates || {}; await kvSet('macCands', macCands); gotCands = true; } catch (e) {} }
+    if (!gotCands) { try { macCands = (await macFetch('sync.php?candidates=1')).candidates || {}; await kvSet('macCands', macCands); await applyMacVehicles(); gotCands = true; } catch (e) {} }
     // 車両だけ先に登録したもの
     for (const v of vehicles.filter(v => !v.sent)) {
       await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([], [v])) });
@@ -525,8 +525,20 @@ $('#btnClearSent').onclick = async () => {
   }
   toast('スマホから消しました'); renderList();
 };
+// Macの車両をスマホの車両一覧に入れる（Macで入れた車台番号・車名なども、スマホの空欄に入れる）
+async function applyMacVehicles() {
+  const list = macCands.vehicle_list || []; let changed = false;
+  for (const mv of list) {
+    const { uid, ...data } = mv;
+    let v = vehicles.find(x => x.uid === uid) || (data.chassis_no && vehicles.find(x => x.data.chassis_no === data.chassis_no));
+    if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], sent: true, fromMac: true }); changed = true; continue; }
+    // 送信済みの車両はMacの内容に合わせる（Macで直した内容が正しい）。まだ送っていない直しがあるときは、空欄だけ埋める
+    for (const k of ['chassis_no', ...VFIELDS]) if (data[k] && data[k] !== v.data[k] && (v.sent || !v.data[k])) { v.data[k] = data[k]; changed = true; }
+  }
+  if (changed) { await saveVehicles(); renderVehicles(); renderList(); }
+}
 $('#candFile').onchange = async e => {
-  try { const j = JSON.parse(await e.target.files[0].text()); macCands = j.candidates || {}; await kvSet('macCands', macCands); toast('候補を読み込みました'); }
+  try { const j = JSON.parse(await e.target.files[0].text()); macCands = j.candidates || {}; await kvSet('macCands', macCands); await applyMacVehicles(); toast('候補とMacの車両を読み込みました'); }
   catch (er) { alert('候補ファイルを読み込めませんでした'); }
   e.target.value = '';
 };
