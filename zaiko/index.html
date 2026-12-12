@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797116596';
+const PAGE_VER = '1797117441';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -398,7 +398,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
 <script>
 // 検索欄に 🎤 ボタンをつける（話した言葉で検索）。使えない端末・設定のときは、キーボードの🎤の使い方を案内する
 (() => {
-  const SR = (window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
+  // iPhone・iPadのSafariは🎤ボタン（音声認識）で文字が入らないことが多い → キーボードの🎤を案内する
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const SR = (!IOS && window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
   document.querySelectorAll('input[type=search]').forEach(input => {
     const wrap = document.createElement('span'); wrap.style.cssText = 'position:relative;display:inline-block;flex:1;min-width:0';
     if (getComputedStyle(input).width === '100%' || input.parentElement.classList.contains('sbox')) wrap.style.display = 'block';
@@ -418,7 +420,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
     const end = () => { rec = null; b.textContent = '🎤'; b.style.background = 'none'; input.placeholder = ph; };
     b.addEventListener('click', () => {
       if (rec) { rec.stop(); return; }
-      if (!SR) { input.focus(); say(KBD + SETTING); return; }   // この端末のブラウザは🎤ボタンに対応していない
+      if (!SR) { input.focus(); say(IOS ? '👇 キーボードの <b>🎤（マイク）</b>を押して話してください。話し終わると、すぐ検索します。' + SETTING : KBD + SETTING, 12000); return; }   // この端末のブラウザは🎤ボタンに対応していない
       try { rec = new SR(); } catch (e) { input.focus(); say(KBD + SETTING); return; }
       rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;   // iPhone・iPadのSafariは、こちらの方が聞き取りやすい
       let text = '', err = '', tm = 0;
