@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-2</p>
+  <p class="note" style="text-align:center">版 12/13-3</p>
 </main>
 
 <!-- 車両 -->
@@ -223,6 +223,9 @@ function norm(name, v) {
   return v.replace(/\s+/g, ' ').trim();
 }
 
+// 英数字・数字の欄は、キーボードの予測変換（候補）や自動修正を出さない
+document.querySelectorAll([...CODE, 'mileage', 'unit_price', 'weight', 'car_year'].map(n => `input[name="${n}"]`).join(',')).forEach(el => {
+  el.setAttribute('autocorrect', 'off'); el.setAttribute('autocomplete', 'off'); el.spellcheck = false; });
 // ---- プルダウン ----
 let macCands = {};
 async function candidates(name) {
@@ -245,9 +248,11 @@ document.querySelectorAll('[data-combo]').forEach(input => {
     document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open')); wrap.classList.add('open');
   };
   btn.addEventListener('pointerdown', e => { e.preventDefault(); wrap.classList.contains('open') ? wrap.classList.remove('open') : open(false); });
-  input.addEventListener('focus', () => open(false));
+  // 車台番号・型式・品番など英数字の欄は、候補を勝手に出さない（▼を押したときだけ出す）
+  const quiet = CODE.includes(input.name);
+  input.addEventListener('focus', () => { if (!quiet) open(false); });
   // キーボードの🎤で話すと最後に「。」が付くことがある → 消す（「ドア。」だと候補が出ないため）
-  input.addEventListener('input', () => { if (/[。．]$/.test(input.value)) input.value = input.value.replace(/[。．]+$/, ''); open(true); });
+  input.addEventListener('input', () => { if (/[。．]$/.test(input.value)) input.value = input.value.replace(/[。．]+$/, ''); if (quiet) wrap.classList.remove('open'); else open(true); });
   input.addEventListener('blur', () => setTimeout(() => wrap.classList.remove('open'), 150));
 });
 
