@@ -81,12 +81,16 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-6</p>
+  <p class="note" style="text-align:center">版 12/13-7</p>
 </main>
 
 <!-- 車両 -->
 <main id="vVehicle" class="hidden">
 <form id="vf">
+  <div class="card hidden" id="vehParts" style="border:2px solid #0b63c5">
+    <button type="button" class="big primary" id="btnVehPart" style="margin-top:0">＋ この車両の部品を入力する</button>
+    <div id="vehPartList" class="note"></div>
+  </div>
   <div class="card" style="background:#fffdf5;border:1px solid #f0c36d">
     <label>車検証・コーションプレート <small>🔒公開されません（記録用にMacへ送ります）</small></label>
     <div class="photos" id="vrefs"></div>
@@ -107,10 +111,6 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" style="margin:4px 0 0">📷 手で打たなくても入れられます：この欄を<b>1回押す → もう1回押す →「テキストをスキャン」</b>（四角に線のマーク）を選び、カメラをコーションプレートの車台番号に向けて「挿入」。ほかの欄も同じやり方で入れられます。</p>
     <div id="vehFieldsHome"></div>
     <label>メモ（入手先など）</label><input name="memo">
-  </div>
-  <div class="card hidden" id="vehParts" style="border:2px solid #0b63c5">
-    <button type="button" class="big primary" id="btnVehPart" style="margin-top:0">＋ この車両の部品を入力する</button>
-    <div id="vehPartList" class="note"></div>
   </div>
   <button type="button" class="big danger hidden" id="btnVehDel">この車両を消す</button>
 </form>
