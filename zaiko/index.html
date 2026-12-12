@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797109211';
+const PAGE_VER = '1797109826';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -286,6 +286,65 @@ document.getElementById('modal').addEventListener('click', e => {
   if (e.target.classList.contains('next')) showPhoto(curN + 1);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('modal').classList.remove('open'); });
+</script>
+<script>
+// ---- 📌 候補リスト：気になった商品をためておいて、電話しながら見られる（このスマホの中だけに保存）----
+(() => {
+  const css = document.createElement('style');
+  css.textContent = `.pin{position:absolute;left:6px;top:6px;z-index:2;background:#fffc;border:1px solid #c9ced6;border-radius:16px;padding:4px 10px;font-size:13px;cursor:pointer}
+.pin.on{background:#f5a700;border-color:#f5a700;color:#fff;font-weight:bold}
+#pinbar{position:fixed;left:0;right:0;bottom:0;z-index:9;background:#f5a700;color:#fff;text-align:center;padding:12px 10px calc(env(safe-area-inset-bottom) + 12px);font-size:17px;font-weight:bold;cursor:pointer;box-shadow:0 -2px 8px #0003}
+#pinbar[hidden]{display:none}body.haspin{padding-bottom:70px}
+.pinbtn{display:block;width:100%;margin:10px 0;padding:12px;font-size:16px;border-radius:10px;border:2px solid #f5a700;background:#fff;color:#b07400;font-weight:bold;cursor:pointer}.pinbtn.on{background:#f5a700;color:#fff}
+.pinlist{list-style:none;margin:0;padding:0}.pinlist li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
+.pinlist img{width:72px;height:54px;object-fit:cover;border-radius:6px;background:#e9ecf0;flex:none}.pinlist .pt{flex:1;font-size:14px;line-height:1.4}
+.pinlist .pno{font-size:16px;font-weight:bold;color:#1f2a37}.pinlist .px{flex:none;border:1px solid #ddd;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}`;
+  document.head.appendChild(css);
+  const KEY = 'catalog_pins';
+  const get = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+  const set = a => { localStorage.setItem(KEY, JSON.stringify(a)); bar(); };
+  const has = no => get().includes(no);
+  const toggle = no => { const a = get(); set(a.includes(no) ? a.filter(x => x !== no) : [...a, no]); };
+  const byNo = no => items.find(i => i.no === no);
+  const bar = () => {
+    let b = document.getElementById('pinbar');
+    if (!b) { b = document.createElement('div'); b.id = 'pinbar'; b.onclick = showList; document.body.appendChild(b); }
+    const n = get().length; b.hidden = !n; document.body.classList.toggle('haspin', !!n);
+    b.textContent = `📌 候補 ${n}件を見る`;
+    document.querySelectorAll('.pin').forEach(p => { const on = has(p.dataset.pin); p.classList.toggle('on', on); p.textContent = on ? '📌 候補' : '📌'; });
+    const pb = document.querySelector('#box .pinbtn'); if (pb) { const on = has(pb.dataset.pin); pb.classList.toggle('on', on); pb.textContent = on ? '✓ 候補に入っています（もう一度押すと外す）' : '📌 候補に入れる'; }
+  };
+  function showList() {
+    const a = get();
+    document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 6px 0">📌 候補 ${a.length}件</h2>
+      <p style="font-size:13px;color:#666;margin:0 0 6px">お電話の際は「管理番号」をお伝えください。商品を押すと詳しく見られます。</p>
+      <ul class="pinlist">${a.map(no => { const i = byNo(no);
+        return i ? `<li data-open="${esc(no)}"><img src="${esc(i.photos[0] || '')}" alt=""><div class="pt"><div class="pno">管理番号 ${esc(no)}</div>${esc(i.title)}<br><b>${i.noPrice ? '' : yen(i.price)}</b>${i.reserved ? ' <span style="color:#c0392b;font-weight:bold">予約済み</span>' : ''}</div><button class="px" data-unpin="${esc(no)}">外す</button></li>`
+          : `<li><div class="pt"><div class="pno">管理番号 ${esc(no)}</div><span style="color:#999">この商品は掲載が終わりました</span></div><button class="px" data-unpin="${esc(no)}">外す</button></li>`; }).join('')}</ul>
+      ${telBtn('')}
+      <p style="text-align:right"><button class="px" id="pinClear" style="border:1px solid #e5a4a4;color:#c62828;background:#fff;border-radius:8px;padding:6px 10px">候補を全部消す</button></p>`;
+    document.getElementById('modal').classList.add('open'); document.getElementById('modal').scrollTop = 0;
+  }
+  // 一覧のカードに 📌 ボタン
+  const _render = render;
+  render = function () { _render.apply(this, arguments);
+    document.querySelectorAll('#grid .card[data-i]').forEach(c => { const i = items[+c.dataset.i]; if (!i || !i.no || c.querySelector('.pin')) return;
+      const p = document.createElement('button'); p.className = 'pin'; p.dataset.pin = i.no; p.setAttribute('aria-label', '候補に入れる'); c.appendChild(p); });
+    bar(); };
+  document.getElementById('grid').addEventListener('click', e => { const p = e.target.closest('.pin'); if (!p) return; e.stopPropagation(); toggle(p.dataset.pin); }, true);
+  // 商品の詳しい画面に「📌 候補に入れる」
+  const _open = open;
+  open = function (i) { _open.apply(this, arguments); if (!i || !i.no) return;
+    const b = document.createElement('button'); b.className = 'pinbtn'; b.dataset.pin = i.no;
+    const h = document.querySelector('#box h2'); h.insertAdjacentElement('afterend', b); bar(); };
+  document.getElementById('modal').addEventListener('click', e => {
+    const pb = e.target.closest('.pinbtn'); if (pb) { toggle(pb.dataset.pin); return; }
+    const u = e.target.closest('[data-unpin]'); if (u) { e.stopPropagation(); toggle(u.dataset.unpin); get().length ? showList() : document.getElementById('modal').classList.remove('open'); return; }
+    if (e.target.id === 'pinClear') { if (confirm('候補を全部消しますか？')) { set([]); document.getElementById('modal').classList.remove('open'); } return; }
+    const li = e.target.closest('[data-open]'); if (li) { const i = byNo(li.dataset.open); if (i) open(i); }
+  });
+  bar();
+})();
 </script>
 <script>
 // 検索欄に 🎤 ボタンをつける（話した言葉で検索）。ブラウザが音声認識に対応していないときはボタンを出さない（キーボードの🎤は使えます）
