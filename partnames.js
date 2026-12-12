@@ -12,7 +12,7 @@ const PARTS = [
   ['フェンダー', 'LR', 'フロントフェンダー'],
   ['ドア', 'LRFR', 'とびら', '扉'],
   ['スライドドア', 'LR', 'スライド'],
-  ['バックドア', '', 'リアゲート', 'テールゲート', 'ハッチ', 'リアハッチ'],
+  ['バックドア', '', 'リアゲート', 'リアゲイト', 'テールゲート', 'テールゲイト', 'バックゲート', 'ハッチ', 'リアハッチ', 'ハッチバック'],
   ['トランクリッド', '', 'トランク'],
   ['ドアミラー', 'LR', 'サイドミラー', 'ミラー'],
   ['ヘッドライト', 'LR', 'ヘッドランプ', 'ライト', '前照灯', 'ぜんしょうとう'],
@@ -101,7 +101,7 @@ for (const [base, pos, ...aliases] of PARTS) {
       keys.add(norm(sk) + bk);
       for (const pk of (POS[p] || [])) { keys.add(norm(sk) + norm(pk) + bk); keys.add(norm(pk) + bk); }
     }
-    LIST.push({ name, base: norm(base), disp: base, s, p, keys: [...keys] });
+    LIST.push({ name, base: norm(base), disp: base, raw: [base, ...aliases], s, p, keys: [...keys] });
   }
 }
 
@@ -141,6 +141,9 @@ window.partFind = text => {
   if (m.every(x => x.base === m[0].base)) return side + (m[0].p ? pos : '') + m[0].disp;   // 例：「ドア」だけ → ドア（右左はあとで選ぶ）
   return m[0].name;
 };
+/** 部品名・言い換えのどれかと同じ言葉なら、同じ部品の言い方を全部返す（カタログ検索で「リアゲート」→「バックドア」も探す） */
+window.partAliases = t => { const n = norm(t); if (n.length < 2) return null;
+  const x = LIST.find(x => x.raw.some(r => norm(r) === n)); return x ? x.raw : null; };
 window.partNorm = norm;
 /** 候補を並べ替え：頭の文字で一致するものを上に（同じなら元の順） */
 window.partRank = (list, q) => { const n = norm(q); if (!n) return list;
