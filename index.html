@@ -53,7 +53,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <div class="card" style="border:2px solid #0b63c5">
     <b>🚗 今の車両</b> <small class="note">（ここで選んだ車両の部品として入力されます）</small>
     <select id="curVehicle" style="margin-top:6px"></select>
-    <div class="row" style="margin-top:8px"><button type="button" id="btnVehNew">＋ 車両を登録</button><button type="button" id="btnVehEdit">この車両を編集</button></div>
+    <div class="row" style="margin-top:8px"><button type="button" id="btnVehNew">＋ 車両を登録</button><button type="button" id="btnVehEdit">この車両を開く</button></div>
   </div>
   <div class="card hidden" id="directCard" style="border:2px solid #1b6e2a">
     <b>🖥 Mac直送</b> <span id="macStatus" class="note">Macを探しています…</span>
@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-13</p>
+  <p class="note" style="text-align:center">版 12/12-14</p>
 </main>
 
 <!-- 車両 -->
@@ -94,6 +94,10 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" style="margin:4px 0 0">📷 手で打たなくても入れられます：この欄を<b>1回押す → もう1回押す →「テキストをスキャン」</b>（四角に線のマーク）を選び、カメラをコーションプレートの車台番号に向けて「挿入」。ほかの欄も同じやり方で入れられます。</p>
     <div id="vehFieldsHome"></div>
     <label>メモ（入手先など）</label><input name="memo">
+  </div>
+  <div class="card hidden" id="vehParts" style="border:2px solid #0b63c5">
+    <button type="button" class="big primary" id="btnVehPart" style="margin-top:0">＋ この車両の部品を入力する</button>
+    <div id="vehPartList" class="note"></div>
   </div>
   <button type="button" class="big danger hidden" id="btnVehDel">この車両を消す</button>
 </form>
@@ -304,7 +308,12 @@ function openVehicle(v) {
   VFIELDS.forEach(k => vEl(k).value = v ? (v.data[k] || '') : '');
   vrefs = v ? [...(v.refs || [])] : []; drawVRefs();
   $('#btnVehDel').classList.toggle('hidden', !v);
+  // 登録済みの車両：この車両の部品を入力・一覧
+  $('#vehParts').classList.toggle('hidden', !v);
+  if (v) allItems().then(a => { const ps = a.filter(i => i.vehicle_uid === v.uid);
+    $('#vehPartList').textContent = ps.length ? `この車両の部品（iPhoneにあるもの）${ps.length}件：` + ps.map(i => i.data.part_name || '（名前なし）').join('、') : 'この車両の部品は、まだiPhoneにありません。'; });
 }
+$('#btnVehPart').onclick = async () => { curVehicle = editingVeh.uid; await saveVehicles(); renderVehicles(); openEdit(null); };
 $('#btnVehNew').onclick = () => openVehicle(null);
 $('#btnVehEdit').onclick = () => openVehicle(vehicles.find(v => v.uid === curVehicle));
 $('#btnVehCancel').onclick = () => { show('list'); renderList(); };
