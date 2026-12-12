@@ -3,7 +3,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>中古部品 在庫一覧</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;background:#f5f6f8;color:#222}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;background:#f5f6f8;color:#222}
 header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-size:19px}header small{color:#cbd2dc}
 .wrap{max-width:1200px;margin:0 auto;padding:12px}
 .search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -27,11 +27,23 @@ header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-s
 .box{background:#fff;border-radius:12px;max-width:900px;width:100%;padding:16px;position:relative}
 .close{position:absolute;right:10px;top:8px;font-size:26px;border:0;background:none;cursor:pointer}
 .main{width:100%;max-height:70vh;object-fit:contain;background:#111;border-radius:8px}
-.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:70px;height:52px;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6}.thumbs img.on{opacity:1;outline:2px solid #0b63c5}
+.pwrap{position:relative}.pwrap .nav{position:absolute;top:50%;transform:translateY(-50%);border:0;background:#0008;color:#fff;font-size:26px;width:44px;height:56px;border-radius:8px;cursor:pointer}
+.pwrap .prev{left:6px}.pwrap .next{right:6px}.pwrap .pn{position:absolute;right:8px;bottom:10px;background:#0009;color:#fff;font-size:13px;padding:2px 10px;border-radius:12px}
+.pcnt{position:absolute;right:6px;top:6px;background:#0009;color:#fff;font-size:12px;padding:1px 8px;border-radius:10px}.card{position:relative}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:80px;height:60px;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6}.thumbs img.on{opacity:1;outline:2px solid #0b63c5}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}th{width:110px;color:#555;font-weight:normal;background:#fafbfc}
 .desc{white-space:pre-wrap;font-size:14px;margin-top:10px}
 .links a{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;background:#0b63c5;color:#fff;border-radius:8px;text-decoration:none;font-size:14px}
 .empty{color:#888;text-align:center;padding:40px}
+.tabs{display:none;gap:8px;margin:2px 0 8px;flex-wrap:wrap}.tabs.show{display:flex}
+.tabs button{font:inherit;font-size:15px;padding:9px 16px;border:1px solid #c9ced6;border-radius:20px;background:#fff;color:#333;cursor:pointer}
+.tabs button.on{background:#1f2a37;border-color:#1f2a37;color:#fff}
+.tabs .note{align-self:center;color:#666;font-size:13px}
+.more{display:block;margin:16px auto 4px;font:inherit;font-size:16px;padding:12px 28px;border:0;border-radius:24px;background:#0b63c5;color:#fff;cursor:pointer}
+.carbar{background:#eef5ff;border:1px solid #9ec1f0;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.carbar button,.btn2{font:inherit;font-size:14px;padding:7px 14px;border:1px solid #9ec1f0;border-radius:18px;background:#fff;color:#0b63c5;cursor:pointer}
+.car .cnt{color:#0b63c5;font-weight:bold;margin-top:auto}
+.fav{background:#f5a700;color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px}
 </style></head>
 <body>
 <header><h1 id="ttl">中古部品 在庫一覧</h1><small id="upd"></small></header>
@@ -41,8 +53,11 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
     <select id="maker"><option value="">メーカー（すべて）</option></select>
     <select id="itype"><option value="">単品・車両（すべて）</option><option>単品</option><option>車両</option><option>車両無</option></select>
   </div>
+  <div class="tabs" id="tabs"><button id="tStar">⭐ おすすめ</button><button id="tCar">🚗 部品取り車</button><button id="tAll">すべての在庫</button><span class="note" id="tNote"></span></div>
+  <div class="carbar" id="carbar" hidden></div>
   <div class="count" id="count"></div>
   <div class="grid" id="grid"></div>
+  <button class="more" id="more" hidden>すべての在庫を見る</button>
   <div class="contact" id="contact"></div>
 </div>
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
@@ -54,8 +69,12 @@ const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
 const terms = s => String(s ?? '').normalize('NFKC').split(/\s+/).map(norm).filter(Boolean);
 let items = [];
+let cars = [], view = '', carSel = '';  // view: star=おすすめ / cars=部品取り車 / all=すべて。carSel=選んだ部品取り車
+const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
-  items = d.items || [];
+  items = d.items || []; cars = d.cars || [];
+  const p0 = new URLSearchParams(location.search);
+  view = p0.has('all') ? 'all' : p0.has('cars') ? 'cars' : items.some(i => i.featured) ? 'star' : 'all';  // おすすめがある時は、最初はおすすめだけ表示
   document.title = d.title || document.title; document.getElementById('ttl').textContent = d.title || '';
   document.getElementById('upd').textContent = '最終更新：' + (d.updated_at || '');
   document.getElementById('contact').textContent = d.contact || '';
@@ -70,13 +89,33 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
 function render() {
   const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
   const ty = document.getElementById('itype').value;
-  const list = items.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
+  const favs = items.filter(i => i.featured), searching = ts.length || mk || ty;
+  const v = searching ? 'all' : (view === 'star' && !favs.length ? 'all' : view);  // 検索中は、すべての在庫から探す
+  document.getElementById('tabs').classList.toggle('show', favs.length > 0 || cars.length > 0);
+  const tS = document.getElementById('tStar'), tC = document.getElementById('tCar'), tA = document.getElementById('tAll');
+  tS.hidden = !favs.length; tC.hidden = !cars.length;
+  tS.textContent = `⭐ おすすめ（${favs.length}件）`; tC.textContent = `🚗 部品取り車（${cars.length}台）`; tA.textContent = `すべての在庫（${items.length}件）`;
+  tS.classList.toggle('on', v === 'star'); tC.classList.toggle('on', v === 'cars'); tA.classList.toggle('on', v === 'all');
+  document.getElementById('tNote').textContent = searching ? '検索は、すべての在庫から探しています' : '';
+  document.getElementById('more').hidden = v !== 'star';
+  const bar = document.getElementById('carbar'), car = v === 'cars' && cars.find(c => c.key === carSel);
+  bar.hidden = !car;
+  if (car) bar.innerHTML = `<button id="carBack">← 部品取り車の一覧へ</button><span>🚗 <b>${esc(carName(car))}</b>${car.color_code ? '　カラー ' + esc(car.color_code) : ''}${car.mileage ? '　走行 ' + esc(car.mileage) : ''}　から外した部品</span>`;
+  if (v === 'cars' && !car) {  // 部品取り車の一覧
+    document.getElementById('count').textContent = `${cars.length}台`;
+    document.getElementById('grid').innerHTML = cars.map(c => `
+    <div class="card car" data-car="${esc(c.key)}">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : '<img alt="">'}
+    <div class="b"><div class="t">${esc(carName(c))}</div><div class="s">${esc([c.maker, c.grade, c.color_code && 'カラー ' + c.color_code, c.engine_code, c.mileage].filter(Boolean).join(' / '))}</div><div class="cnt">部品 ${c.count}点を見る →</div></div></div>`).join('');
+    return;
+  }
+  const base = v === 'star' ? favs : car ? items.filter(i => i.car === car.key) : items;
+  const list = base.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
     const hay = norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
     return ts.every(t => hay.includes(t)); });
   document.getElementById('count').textContent = `${list.length}件`;
   document.getElementById('grid').innerHTML = list.length ? list.map(i => `
-    <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}
-    <div class="b"><div class="t">${i.item_type === '車両' ? '<span style="background:#0b63c5;color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px">車両</span>' : ''}${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
+    <div class="card" data-i="${items.indexOf(i)}">${i.photos[0] ? `<img loading="lazy" src="${esc(i.photos[0])}" alt="">` : '<img alt="">'}${i.photos.length > 1 ? `<span class="pcnt">📷 ${i.photos.length}枚</span>` : ''}
+    <div class="b"><div class="t">${i.featured ? '<span class="fav">⭐おすすめ</span>' : ''}${i.item_type === '車両' ? '<span style="background:#0b63c5;color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px">車両</span>' : ''}${esc(i.title)}</div><div class="s">${esc([i.maker, i.condition].filter(Boolean).join(' / '))}${i.no ? '　No.' + esc(i.no) : ''}</div><div class="price">${yen(i.price)}</div></div></div>`).join('')
     : '<p class="empty">該当する在庫がありません。</p>';
 }
 document.getElementById('q').addEventListener('input', () => { render(); suggest(); });
@@ -119,22 +158,50 @@ qEl.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && lis[sugActive]) { e.preventDefault(); pick(lis[sugActive].dataset.v); }
   else if (e.key === 'Escape') sugEl.classList.remove('open');
 });
+const clearSearch = () => { qEl.value = ''; document.getElementById('maker').value = ''; document.getElementById('itype').value = ''; };
+const go = (v, c = '') => { view = v; carSel = c; clearSearch(); render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+document.getElementById('tStar').addEventListener('click', () => go('star'));
+document.getElementById('tCar').addEventListener('click', () => go('cars'));
+document.getElementById('tAll').addEventListener('click', () => go('all'));
+document.getElementById('more').addEventListener('click', () => go('all'));
+document.getElementById('carbar').addEventListener('click', e => { if (e.target.id === 'carBack') go('cars'); });
 document.getElementById('maker').addEventListener('change', () => { render(); });
 document.getElementById('itype').addEventListener('change', () => { render(); });
-document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(items[+c.dataset.i]); });
+document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; if (c.dataset.car) go('cars', c.dataset.car); else open(items[+c.dataset.i]); });
 function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
   document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 10px 0">${esc(i.title)}</h2>
-    ${i.photos.length ? `<img class="main" src="${esc(i.photos[0])}" alt=""><div class="thumbs">${i.photos.map((p, n) => `<img src="${esc(p)}" class="${n ? '' : 'on'}" alt="">`).join('')}</div>` : ''}
+    ${i.photos.length ? `<div class="pwrap"><img class="main" src="${esc(i.photos[0])}" alt="">${i.photos.length > 1 ? `<button class="nav prev" aria-label="前の写真">‹</button><button class="nav next" aria-label="次の写真">›</button><span class="pn">1 / ${i.photos.length}</span>` : ''}</div><div class="thumbs">${i.photos.map((p, n) => `<img src="${esc(p)}" class="${n ? '' : 'on'}" alt="">`).join('')}</div>` : ''}
     <div class="price">${yen(i.price)}</div>
     ${i.links.length ? `<div class="links">${i.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}で見る</a>`).join('')}</div>` : ''}
+    ${(() => { const c = i.car && cars.find(x => x.key === i.car); return c && c.count > 1 ? `<p><button class="btn2" data-gocar="${esc(c.key)}">🚗 この車から外した他の部品も見る（全${c.count}点）</button></p>` : ''; })()}
     <table>${rows}</table>${i.description ? `<div class="desc">${esc(i.description)}</div>` : ''}`;
   document.getElementById('modal').classList.add('open');
+  cur = i; curN = 0;
 }
+// 写真の切り替え（‹ › ボタン、下の小さい写真、指で左右にスワイプ）
+let cur = null, curN = 0;
+function showPhoto(n) {
+  if (!cur || !cur.photos.length) return;
+  curN = (n + cur.photos.length) % cur.photos.length;
+  const m = document.getElementById('modal');
+  m.querySelector('.main').src = cur.photos[curN];
+  m.querySelectorAll('.thumbs img').forEach((x, k) => x.classList.toggle('on', k === curN));
+  const pn = m.querySelector('.pn'); if (pn) pn.textContent = `${curN + 1} / ${cur.photos.length}`;
+}
+let sx = null, sy = null;
+document.getElementById('modal').addEventListener('touchstart', e => { if (e.target.classList.contains('main')) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, {passive: true});
+document.getElementById('modal').addEventListener('touchend', e => {
+  if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) showPhoto(curN + (dx < 0 ? 1 : -1));
+});
 document.getElementById('modal').addEventListener('click', e => {
   const m = document.getElementById('modal');
   if (e.target === m || e.target.classList.contains('close')) m.classList.remove('open');
-  if (e.target.closest('.thumbs img')) { m.querySelector('.main').src = e.target.src; m.querySelectorAll('.thumbs img').forEach(x => x.classList.toggle('on', x === e.target)); }
+  if (e.target.dataset.gocar) { m.classList.remove('open'); go('cars', e.target.dataset.gocar); }
+  if (e.target.closest('.thumbs img')) showPhoto([...m.querySelectorAll('.thumbs img')].indexOf(e.target));
+  if (e.target.classList.contains('prev')) showPhoto(curN - 1);
+  if (e.target.classList.contains('next')) showPhoto(curN + 1);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('modal').classList.remove('open'); });
 </script>
