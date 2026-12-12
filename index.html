@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-7</p>
+  <p class="note" style="text-align:center">版 12/12-8</p>
 </main>
 
 <!-- 車両 -->
@@ -106,6 +106,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <p class="card note hidden" id="sentNote" style="background:#eef7ee"></p>
   <div class="card" style="border:2px solid #0b63c5">
     <label>🚗 どの車両の部品？</label><select id="itemVehicle"></select>
+    <label>車台番号 <small>🔒非公開（入れると、同じ車台番号の車両に自動で紐付きます）</small></label><input name="chassis_no" id="itemChassis" data-combo autocapitalize="characters" placeholder="MK32S-111370">
+    <p class="note" id="chHint" style="margin:4px 0 0"></p>
   </div>
   <div class="card">
     <label>写真（何枚でも）</label>
@@ -166,7 +168,7 @@ if (DIRECT) {
   document.title = 'Mac直送'; document.getElementById('htitle').textContent = 'Mac直送';
 }
 const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
-const FIELDS = ['item_type','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
+const FIELDS = ['item_type','chassis_no','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
   part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
   maker: ['トヨタ','ホンダ','日産','ダイハツ','スズキ','マツダ','三菱','スバル','いすゞ','日野','レクサス'],
@@ -219,7 +221,7 @@ document.querySelectorAll('[data-combo]').forEach(input => {
     const list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q));
     menu.innerHTML = list.length ? '' : '<li class="empty">候補なし（そのまま入力でOK）</li>';
     list.forEach(v => { const li = document.createElement('li'); li.textContent = v;
-      li.addEventListener('pointerdown', e => { e.preventDefault(); input.value = v; wrap.classList.remove('open'); }); menu.appendChild(li); });
+      li.addEventListener('pointerdown', e => { e.preventDefault(); input.value = v; wrap.classList.remove('open'); input.dispatchEvent(new Event('change')); }); menu.appendChild(li); });
     document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open')); wrap.classList.add('open');
   };
   btn.addEventListener('pointerdown', e => { e.preventDefault(); wrap.classList.contains('open') ? wrap.classList.remove('open') : open(false); });
@@ -317,6 +319,11 @@ $('#btnVehSave').onclick = async () => {
   if (data.chassis_no && vehicles.some(v => v.data.chassis_no === data.chassis_no && v !== editingVeh)) { toast('この車台番号はもう登録されています'); return; }
   if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs });
   else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
+  const veh = editingVeh || vehicles[0]; let linked = 0;
+  if (data.chassis_no) for (const it of (await allItems()).filter(i => !i.vehicle_uid && !i.sent && i.data.chassis_no === data.chassis_no && i.data.item_type !== '車両無')) {
+    VFIELDS.forEach(k => { if (!veh.data[k] && it.data[k]) veh.data[k] = it.data[k]; it.data[k] = ''; });   // 部品に入れてあった内容は、車両の空欄に使う
+    it.data.chassis_no = ''; it.vehicle_uid = veh.uid; it.saved = Date.now(); await putItem(it); linked++; }
+  if (linked) toast(`🚗 同じ車台番号の部品${linked}件を、この車両に紐付けました`);
   try { await saveVehicles(); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
   toast('車両を保存しました。この車両の部品を入力できます'); show('list'); renderVehicles(); renderList(); syncNow();
 };
@@ -329,7 +336,25 @@ $('#btnVehDel').onclick = async () => {
   await saveVehicles(); show('list'); renderVehicles(); renderList();
 };
 // 部品画面：車両を選ぶと、車両の欄と車検証の写真欄を隠す
-function applyItemVehicle() { const has = !!$('#itemVehicle').value; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.toggle('hidden', has)); }
+function applyItemVehicle() { const has = !!$('#itemVehicle').value; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.toggle('hidden', has));
+  // 車両を選んだら、車台番号はその車両のもの（ここでは変えない）
+  const ch = $('#itemChassis'), vh = vehicles.find(v => v.uid === $('#itemVehicle').value);
+  if (vh) { ch.value = vh.data.chassis_no || ''; ch.readOnly = true; ch.dataset.fromVeh = '1'; $('#chHint').textContent = '🚗 メーカー・車名・型式などは、この車両の内容が入ります。'; }
+  else { if (ch.dataset.fromVeh) { ch.value = ''; delete ch.dataset.fromVeh; } ch.readOnly = false; matchChassis(true); } }
+// 車台番号を入れたら、同じ車台番号の車両を探して紐付ける（iPhoneの車両 → Macの車両の順）
+function matchChassis(quiet) {
+  const ch = norm('chassis_no', $('#itemChassis').value), hint = $('#chHint');
+  if ($('#itemVehicle').value) return;
+  if (!ch) { hint.textContent = ''; return; }
+  const v = vehicles.find(v => v.data.chassis_no === ch);
+  if (v && $('#f').elements.item_type.value !== '車両無') { $('#itemVehicle').value = v.uid; applyItemVehicle(); if (!quiet) toast('🚗 登録済みの車両に紐付けました'); return; }
+  const mv = (macCands.vehicles || {})[ch];
+  if (mv) { VFIELDS.forEach(k => { if (mv[k] && !vEl(k).value) vEl(k).value = mv[k]; });
+    hint.textContent = `🚗 Macに登録済みの車両（${[mv.maker, mv.car_name, mv.model_code].filter(Boolean).join(' ')}）に紐付きます。メーカーなどはMacの車両の内容になります。`; }
+  else hint.textContent = '新しい車台番号です。メーカーなどは下に入れるか、あとで車両を登録すれば、この車台番号で自動で紐付いて反映されます。';
+}
+$('#itemChassis').addEventListener('change', () => matchChassis());
+$('#itemChassis').addEventListener('blur', () => setTimeout(() => matchChassis(), 200));
 $('#itemVehicle').onchange = applyItemVehicle;
 // 「車両無」を選んだら、車両の選択を外す
 $('#f').elements.item_type.addEventListener('change', e => { const no = e.target.value === '車両無';
@@ -390,7 +415,7 @@ $('#btnSave').onclick = async () => {
   await busy;  // 写真の読み込みが終わってから保存
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
   const vehicle_uid = $('#itemVehicle').value;
-  if (vehicle_uid) VFIELDS.forEach(k => data[k] = '');   // 車両の情報は車両から受け継ぐ
+  if (vehicle_uid) { VFIELDS.forEach(k => data[k] = ''); data.chassis_no = ''; }   // 車両の情報は車両から受け継ぐ
   if (!photos.length && !refs.length && !data.part_name && !data.car_name && !vehicle_uid) { toast('写真か部品名を入れてください'); return; }
   const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
   try { await putItem(it); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
