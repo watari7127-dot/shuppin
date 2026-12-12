@@ -42,16 +42,21 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <select id="curVehicle" style="margin-top:6px"></select>
     <div class="row" style="margin-top:8px"><button type="button" id="btnVehNew">＋ 車両を登録</button><button type="button" id="btnVehEdit">この車両を編集</button></div>
   </div>
+  <div class="card hidden" id="directCard" style="border:2px solid #1b6e2a">
+    <b>🖥 Mac直送</b> <span id="macStatus" class="note">Macを探しています…</span>
+    <p class="note" style="margin:6px 0 0">保存すると、すぐにMacの出品管理表に入ります。つながらないときはiPhoneに残しておき、つながったら自動で送ります。</p>
+    <button class="big" id="btnSyncNow" style="margin-bottom:0">今すぐMacに送る（<span id="cntWait">0</span>件待ち）</button>
+  </div>
   <button class="big primary" id="btnNew">＋ 部品を入力する</button>
   <div id="list"></div>
-  <div class="card">
+  <div class="card" id="airdropCard">
     <b>Macに送る</b>
     <p class="note">入力が終わったら押してください。出てきた画面で「AirDrop」→ 自分のMac を選びます。</p>
     <button class="big primary" id="btnExport">まだ送っていないものをMacに送る（<span id="cntNew">0</span>件）</button>
     <button class="big" id="btnExportAll">全部もう一度送る</button>
     <button class="big danger" id="btnClearSent">送った分をスマホから消す</button>
   </div>
-  <div class="card">
+  <div class="card" id="candCard">
     <b>候補（プルダウン）をMacからもらう</b>
     <p class="note">Macの「一括取り込み」画面で作った候補ファイルを選びます（なくても使えます）。</p>
     <input type="file" id="candFile" accept=".json,application/json">
@@ -83,6 +88,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 <!-- 入力 -->
 <main id="vEdit" class="hidden">
 <form id="f">
+  <p class="card note hidden" id="sentNote" style="background:#eef7ee"></p>
   <div class="card" style="border:2px solid #0b63c5">
     <label>🚗 どの車両の部品？</label><select id="itemVehicle"></select>
   </div>
@@ -135,6 +141,15 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 </main>
 
 <script>
+// Macの出品管理表（http://〜:8000/mobile/）から開いたときは「Mac直送」。GitHub（https）から開いたときは今まで通り
+const DIRECT = location.protocol === 'http:';
+if (DIRECT) {
+  const k = new URLSearchParams(location.search).get('key'); if (k) localStorage.setItem('lan_key', k);
+  // ホーム画面に追加したとき、合言葉つきのこのアドレスで開くように
+  document.querySelector('link[rel=manifest]')?.remove();
+  document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Mac直送';
+  document.title = 'Mac直送'; document.getElementById('htitle').textContent = 'Mac直送';
+}
 const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
 const FIELDS = ['item_type','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
@@ -237,7 +252,7 @@ let editing = null;
 function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle');
   // 車両の欄（メーカー〜走行距離）は、部品画面と車両画面で同じものを使い回す
   if (v === 'vehicle') $('#vehFieldsHome').appendChild($('#vehFields')); else if (v === 'edit') $('#vehFieldsCard').appendChild($('#vehFields'));
-  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? '出品入力' : v === 'vehicle' ? '車両' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
+  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? (DIRECT ? 'Mac直送' : '出品入力') : v === 'vehicle' ? '車両' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
 
 // ---- 車両（車台番号ごと）----
 let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
@@ -281,7 +296,7 @@ $('#btnVehSave').onclick = async () => {
   if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs });
   else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
   try { await saveVehicles(); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
-  toast('車両を保存しました。この車両の部品を入力できます'); show('list'); renderVehicles(); renderList();
+  toast('車両を保存しました。この車両の部品を入力できます'); show('list'); renderVehicles(); renderList(); syncNow();
 };
 $('#btnVehDel').onclick = async () => {
   const n = (await allItems()).filter(i => i.vehicle_uid === editingVeh.uid).length;
@@ -299,13 +314,13 @@ $('#f').elements.item_type.addEventListener('change', e => { const no = e.target
   if (no) $('#itemVehicle').value = ''; $('#itemVehicle').disabled = no; applyItemVehicle(); });
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
-  $('#cntNew').textContent = items.filter(i => !i.sent).length;
+  $('#cntNew').textContent = $('#cntWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => DIRECT && !v.sent).length;
   const box = $('#list'); box.innerHTML = items.length ? '' : '<p class="note">まだ入力がありません。</p>';
   for (const it of items) {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
     const im = document.createElement('img'); if (it.photos[0]) im.src = URL.createObjectURL(it.photos[0]);
     const t = document.createElement('div'); t.className = 't';
-    t.innerHTML = `<b></b><br><small></small> ${it.sent ? '<span class="sent">✓Macに送信済み</span>' : ''}`;
+    t.innerHTML = `<b></b><br><small></small> ${it.sent ? `<span class="sent">✓Macに送信済み${it.sku ? ' ' + it.sku : ''}</span>` : ''}`;
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
@@ -322,6 +337,8 @@ function openEdit(it) {
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();
   $('#btnDel').classList.toggle('hidden', !it); showTax(); show('edit');
+  $('#sentNote').classList.toggle('hidden', !(it && it.sent));
+  if (it && it.sent) $('#sentNote').textContent = `この商品はMacに送信済みです${it.sku ? '（' + it.sku + '）' : ''}。文字の直しはMacの出品管理表でしてください。写真を足して「保存」すると、足した写真だけMacに追加されます。`;
 }
 $('#btnNew').onclick = () => openEdit(null);
 // 単価 → 消費税10%（1円未満切り捨て）・合計。Macに取り込むときにMacの設定で計算し直します
@@ -338,27 +355,32 @@ $('#btnSave').onclick = async () => {
   const vehicle_uid = $('#itemVehicle').value;
   if (vehicle_uid) VFIELDS.forEach(k => data[k] = '');   // 車両の情報は車両から受け継ぐ
   if (!photos.length && !refs.length && !data.part_name && !data.car_name && !vehicle_uid) { toast('写真か部品名を入れてください'); return; }
-  const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false} : {uid: newUid(), created: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
+  const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
   try { await putItem(it); } catch (e) { alert('保存できませんでした（スマホの空き容量を確認してください）'); return; }
-  toast('保存しました'); show('list'); renderList();
+  toast(DIRECT ? '保存しました。Macに送ります…' : '保存しました'); show('list'); renderList(); syncNow();
 };
 $('#btnDel').onclick = async () => { if (confirm('この商品を消しますか？')) { await delItem(editing.uid); show('list'); renderList(); } };
 
 // ---- Macに送る（1つのファイルにまとめてAirDrop）----
 const b64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(blob); });
-async function exportItems(all) {
-  const items = (await allItems()).filter(i => all || !i.sent);
-  if (!items.length) { toast('送るものがありません'); return; }
-  toast('ファイルを作っています…');
+// 送るデータ（AirDrop のファイルも、Mac直送も同じ形）
+async function payloadFor(items, extraVehicles = []) {
   const out = { app: 'shuppin-mobile', version: 2, exported_at: new Date().toISOString(), vehicles: [], items: [] };
   // 送る部品の車両も一緒に送る（車台番号・車検証の写真）
-  for (const v of vehicles.filter(v => items.some(i => i.vehicle_uid === v.uid)))
+  for (const v of vehicles.filter(v => extraVehicles.includes(v) || items.some(i => i.vehicle_uid === v.uid)))
     out.vehicles.push({ uid: v.uid, data: v.data, refs: await Promise.all((v.refs || []).map(b64)) });
   for (const it of items) {
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), data = { ...it.data };
     if (vh) { VFIELDS.forEach(k => data[k] = vh.data[k] || ''); data.chassis_no = vh.data.chassis_no || ''; }
     out.items.push({ uid: it.uid, created: it.created, vehicle_uid: vh ? vh.uid : '', data, photos: await Promise.all(it.photos.map(b64)), refs: await Promise.all((it.refs || []).map(b64)) });
   }
+  return out;
+}
+async function exportItems(all) {
+  const items = (await allItems()).filter(i => all || !i.sent);
+  if (!items.length) { toast('送るものがありません'); return; }
+  toast('ファイルを作っています…');
+  const out = await payloadFor(items);
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
@@ -370,6 +392,51 @@ async function exportItems(all) {
     for (const it of items) await putItem({ ...it, sent: true }); renderList();
   }
 }
+// ---- Mac直送（テザリング・同じWi‑Fiで、Macの出品管理表から開いたとき）----
+async function macFetch(path, opt = {}) {
+  const k = localStorage.getItem('lan_key');
+  const r = await fetch('../' + path, { ...opt, cache: 'no-store', credentials: 'same-origin', headers: { ...(opt.headers || {}), ...(k ? { 'X-Lan-Key': k } : {}) } });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 403) throw Object.assign(new Error('Macに断られました。MacのQRコードから開き直してください'), { stop: true });
+  if (!r.ok || !j || !j.ok) throw Object.assign(new Error((j && j.error) || ('Macの返事がおかしいです（' + r.status + '）')), { stop: r.status === 400 });
+  return j;
+}
+const setStatus = (ok, msg) => { const el = $('#macStatus'); el.textContent = msg; el.style.color = ok ? '#1b6e2a' : '#b26a00'; };
+let syncing = false, syncAgain = false, gotCands = false;
+async function syncNow(manual) {
+  if (!DIRECT) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; let done = 0;
+  try {
+    await macFetch('sync.php');   // つながっているか
+    setStatus(true, '🟢 Macにつながっています');
+    if (!gotCands) { try { macCands = (await macFetch('sync.php?candidates=1')).candidates || {}; await kvSet('macCands', macCands); gotCands = true; } catch (e) {} }
+    // 車両だけ先に登録したもの
+    for (const v of vehicles.filter(v => !v.sent)) {
+      await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([], [v])) });
+      v.sent = true; await saveVehicles(); done++;
+    }
+    const items = (await allItems()).filter(i => !i.sent).sort((a, b) => a.created - b.created);
+    for (const it of items) {
+      setStatus(true, `🟢 Macに送っています…（残り${items.length - done}件）`);
+      const res = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([it])) });
+      const cur = await tx('items', 'readonly', s => s.get(it.uid));
+      if (cur && (cur.saved || 0) === (it.saved || 0)) await putItem({ ...cur, sent: true, sku: (res.skus || {})[it.uid] || cur.sku || '' });   // 送っている間に直していなければ「送信済み」
+      vehicles.filter(v => v.uid === it.vehicle_uid).forEach(v => v.sent = true);
+      done++;
+    }
+    if (done) { await saveVehicles(); toast(`✓ Macに${done}件送りました`); }
+    else if (manual) toast('送るものはありません（全部Macに入っています）');
+    setStatus(true, '🟢 Macにつながっています');
+  } catch (e) {
+    if (e.stop) { setStatus(false, '⚠️ ' + e.message); if (manual) alert(e.message); }
+    else { setStatus(false, '🟡 Macにつながっていません。iPhoneに残してあるので、つながったら自動で送ります'); if (manual) alert('Macにつながりません。\n・Macがテザリングにつながっているか\n・Macで「出品管理表を起動」をしたか\nを確認してください。'); }
+  } finally {
+    syncing = false; renderList();
+    if (syncAgain) { syncAgain = false; syncNow(); }
+  }
+}
+$('#btnSyncNow').onclick = () => syncNow(true);
 $('#btnExport').onclick = () => exportItems(false);
 $('#btnExportAll').onclick = () => exportItems(true);
 $('#btnClearSent').onclick = async () => {
@@ -385,7 +452,12 @@ $('#candFile').onchange = async e => {
 };
 
 (async () => { macCands = (await kvGet('macCands')) || {}; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
+if (DIRECT) {
+  $('#directCard').classList.remove('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
+  syncNow(); setInterval(syncNow, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  window.addEventListener('online', () => syncNow());
+} else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
 </script>
 <script>
 // 数字・英字の欄は、自動で半角（英数）にする。全角で打っても半角に直る
