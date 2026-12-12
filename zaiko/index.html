@@ -56,7 +56,7 @@ header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-r
     <select id="maker"><option value="">メーカー（すべて）</option></select>
     <select id="itype"><option value="">単品・車両（すべて）</option><option>単品</option><option>車両</option><option>車両無</option></select>
   </div>
-  <div class="tabs" id="tabs"><button id="tStar">⭐ おすすめ</button><button id="tSale">🚙 販売車両</button><button id="tCar">🔧 部品取り車</button><button id="tAll">すべての在庫</button><span class="note" id="tNote"></span></div>
+  <div class="tabs" id="tabs"><button id="tStar">⭐ おすすめ</button><button id="tSale">🚙 中古車</button><button id="tCar">🔧 部品取り車</button><button id="tAll">すべての在庫</button><span class="note" id="tNote"></span></div>
   <div class="carbar" id="carbar" hidden></div>
   <div class="count" id="count"></div>
   <div class="grid" id="grid"></div>
@@ -97,7 +97,7 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
 }).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
 const carCard = c => `
     <div class="card car" data-car="${esc(c.key)}">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : '<img alt="">'}
-    <div class="b"><div class="t">${c.featured ? '<span class="fav">⭐おすすめ</span>' : ''}<span style="background:${c.kind === '販売車両' ? '#0b63c5' : '#5a6b7d'};color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px">${c.kind === '販売車両' ? '販売車両' : '部品取り車'}</span>${esc(carName(c))}</div><div class="s">${esc([c.maker, c.grade, c.color_code && 'カラー ' + c.color_code, c.engine_code, c.mileage].filter(Boolean).join(' / '))}</div>${c.kind === '販売車両' ? `<div class="price">${yen(c.price)}</div><div class="cnt">詳しく見る →</div>` : `<div class="cnt">部品 ${c.count}点を見る →</div>`}</div></div>`;
+    <div class="b"><div class="t">${c.featured ? '<span class="fav">⭐おすすめ</span>' : ''}<span style="background:${c.kind === '販売車両' ? '#0b63c5' : '#5a6b7d'};color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px">${c.kind === '販売車両' ? '中古車' : '部品取り車'}</span>${esc(carName(c))}</div><div class="s">${esc([c.maker, c.grade, c.color_code && 'カラー ' + c.color_code, c.engine_code, c.mileage].filter(Boolean).join(' / '))}</div>${c.kind === '販売車両' ? `<div class="price">${yen(c.price)}</div><div class="cnt">詳しく見る →</div>` : `<div class="cnt">部品 ${c.count}点を見る →</div>`}</div></div>`;
 function render() {
   const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
   const ty = document.getElementById('itype').value;
@@ -105,22 +105,22 @@ function render() {
   const favs = items.filter(i => i.featured), searching = ts.length || mk || ty;
   const nFav = favs.length + favCars.length;
   const v = searching ? 'all' : (view === 'star' && !nFav ? 'all' : view);  // 検索中は、すべての在庫から探す
-  document.getElementById('tabs').classList.toggle('show', nFav > 0 || cars.length > 0);
+  document.getElementById('tabs').classList.add('show');
   const tS = document.getElementById('tStar'), tC = document.getElementById('tCar'), tA = document.getElementById('tAll'), tV = document.getElementById('tSale');
   const sale = carsOf('sale'), donors = carsOf('cars');
-  tV.hidden = !sale.length; tV.textContent = `🚙 販売車両（${sale.length}台）`; tV.classList.toggle('on', v === 'sale');
-  tS.hidden = !nFav; tC.hidden = !donors.length;
+  tV.textContent = `🚙 中古車（${sale.length}台）`; tV.classList.toggle('on', v === 'sale');  // 中古車（販売車両）のボタンはいつも出す
+  tS.hidden = !nFav;
   tS.textContent = `⭐ おすすめ（${nFav}件）`; tC.textContent = `🔧 部品取り車（${donors.length}台）`; tA.textContent = `すべての在庫（${items.length}件）`;
   tS.classList.toggle('on', v === 'star'); tC.classList.toggle('on', v === 'cars'); tA.classList.toggle('on', v === 'all');
   document.getElementById('tNote').textContent = searching ? '検索は、すべての在庫から探しています' : '';
   document.getElementById('more').hidden = v !== 'star';
   const bar = document.getElementById('carbar'), car = (v === 'cars' || v === 'sale') && cars.find(c => c.key === carSel);
   bar.hidden = !car;
-  if (car) bar.innerHTML = `<button id="carBack">← ${car.kind === '販売車両' ? '販売車両' : '部品取り車'}の一覧へ</button><span>🚗 <b>${esc(carName(car))}</b>${car.color_code ? '　カラー ' + esc(car.color_code) : ''}${car.mileage ? '　走行 ' + esc(car.mileage) : ''}${car.kind === '販売車両' ? '' : '　から外した部品'}</span>`;
+  if (car) bar.innerHTML = `<button id="carBack">← ${car.kind === '販売車両' ? '中古車' : '部品取り車'}の一覧へ</button><span>🚗 <b>${esc(carName(car))}</b>${car.color_code ? '　カラー ' + esc(car.color_code) : ''}${car.mileage ? '　走行 ' + esc(car.mileage) : ''}${car.kind === '販売車両' ? '' : '　から外した部品'}</span>`;
   if ((v === 'cars' || v === 'sale') && !car) {  // 販売車両・部品取り車の一覧
     const cl = v === 'sale' ? sale : donors;
     document.getElementById('count').textContent = `${cl.length}台`;
-    document.getElementById('grid').innerHTML = cl.map(carCard).join('');
+    document.getElementById('grid').innerHTML = cl.length ? cl.map(carCard).join('') : `<p class="empty">${v === 'sale' ? '販売中の中古車は、いまはありません。' : '部品取り車は、いまはありません。'}</p>`;
     return;
   }
   const base = v === 'star' ? favs : car ? items.filter(i => i.car === car.key) : items;
