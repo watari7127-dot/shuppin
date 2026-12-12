@@ -79,7 +79,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-17</p>
+  <p class="note" style="text-align:center">版 12/12-18</p>
 </main>
 
 <!-- 車両 -->
@@ -88,6 +88,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <div class="card" style="background:#fffdf5;border:1px solid #f0c36d">
     <label>車検証・コーションプレート <small>🔒公開されません（記録用にMacへ送ります）</small></label>
     <div class="photos" id="vrefs"></div>
+    <div id="vmacBox" class="hidden"><p class="note" style="margin:6px 0 2px">Macにある写真（見るだけ）</p><div class="photos" id="vmac"></div></div>
     <div class="row"><button type="button" id="btnVRefCam">📷 撮る</button><button type="button" id="btnVRefLib">🖼 写真から選ぶ</button></div>
     <input type="file" id="fileVRefCam" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="fileVRefLib" accept="image/*" multiple class="hidden">
@@ -314,6 +315,8 @@ function openVehicle(v) {
   vf.elements.chassis_no.value = v ? (v.data.chassis_no || '') : ''; vf.elements.memo.value = v ? (v.data.memo || '') : '';
   VFIELDS.forEach(k => vEl(k).value = v ? (v.data[k] || '') : '');
   vrefs = v ? [...(v.refs || [])] : []; drawVRefs();
+  const mt = (v && v.macThumbs) || []; $('#vmacBox').classList.toggle('hidden', !mt.length);
+  $('#vmac').innerHTML = ''; mt.forEach(u => { const im = document.createElement('img'); im.src = u; $('#vmac').appendChild(im); });
   $('#btnVehDel').classList.toggle('hidden', !v);
   // 登録済みの車両：この車両の部品を入力・一覧
   $('#vehParts').classList.toggle('hidden', !v);
@@ -548,9 +551,10 @@ $('#btnClearSent').onclick = async () => {
 async function applyMacVehicles() {
   const list = macCands.vehicle_list || []; let changed = false;
   for (const mv of list) {
-    const { uid, ...data } = mv;
+    const { uid, thumbs, ...data } = mv;
     let v = vehicles.find(x => x.uid === uid) || (data.chassis_no && vehicles.find(x => x.data.chassis_no === data.chassis_no));
-    if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], sent: true, fromMac: true }); changed = true; continue; }
+    if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], macThumbs: thumbs || [], sent: true, fromMac: true }); changed = true; continue; }
+    if (JSON.stringify(v.macThumbs || []) !== JSON.stringify(thumbs || [])) { v.macThumbs = thumbs || []; changed = true; }
     // 送信済みの車両はMacの内容に合わせる（Macで直した内容が正しい）。まだ送っていない直しがあるときは、空欄だけ埋める
     for (const k of ['chassis_no', ...VFIELDS]) { const mk = data[k] || ''; if (mk !== (v.data[k] || '')) { v.data[k] = mk; changed = true; } }
     if (!v.sent) { v.sent = true; changed = true; }   // Macにある車両なので、送り直さなくてよい
