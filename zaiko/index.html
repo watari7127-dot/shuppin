@@ -196,7 +196,8 @@ function open(i) {
     ${telBtn(i.no)}
     ${i.links.length ? `<div class="links">${i.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}で見る</a>`).join('')}</div>` : ''}
     ${(() => { const c = i.car && cars.find(x => x.key === i.car); return c && c.count > 1 ? `<p><button class="btn2" data-gocar="${esc(c.key)}">🚗 ${c.kind === '販売車両' ? 'この車の商品をまとめて見る' : 'この車から外した他の部品も見る'}（全${c.count}点）</button></p>` : ''; })()}
-    <table>${rows}</table>${i.description ? `<div class="desc">${esc(i.description)}</div>` : ''}`;
+    <table>${rows}</table>${i.description ? `<div class="desc">${esc(i.description)}</div>` : ''}
+    ${itemNote ? `<div class="desc" style="font-size:16px;font-weight:bold;color:#1a6b2f;border-top:1px solid #eee;padding-top:10px">${esc(itemNote)}</div>${telBtn(i.no)}` : ''}`;
   document.getElementById('modal').classList.add('open');
   cur = i; curN = 0;
 }
