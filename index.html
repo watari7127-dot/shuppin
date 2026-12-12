@@ -72,10 +72,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <div class="card" id="candCard">
     <b>候補（プルダウン）をMacからもらう</b>
     <p class="note">Macの「一括取り込み」画面で作った候補ファイルを選びます（なくても使えます）。</p>
-    <input type="file" id="candFile" accept=".json,application/json">
+    <button type="button" class="big" id="btnCand">📄 候補ファイルを選ぶ</button>
+    <input type="file" id="candFile" class="hidden">
+    <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-14</p>
+  <p class="note" style="text-align:center">版 12/12-15</p>
 </main>
 
 <!-- 車両 -->
@@ -542,17 +544,28 @@ async function applyMacVehicles() {
     let v = vehicles.find(x => x.uid === uid) || (data.chassis_no && vehicles.find(x => x.data.chassis_no === data.chassis_no));
     if (!v) { vehicles.push({ uid, created: 0, data: { memo: '', ...data }, refs: [], sent: true, fromMac: true }); changed = true; continue; }
     // 送信済みの車両はMacの内容に合わせる（Macで直した内容が正しい）。まだ送っていない直しがあるときは、空欄だけ埋める
-    for (const k of ['chassis_no', ...VFIELDS]) if (data[k] && data[k] !== v.data[k] && (v.sent || !v.data[k])) { v.data[k] = data[k]; changed = true; }
+    for (const k of ['chassis_no', ...VFIELDS]) { const mk = data[k] || ''; if (mk !== (v.data[k] || '')) { v.data[k] = mk; changed = true; } }
+    if (!v.sent) { v.sent = true; changed = true; }   // Macにある車両なので、送り直さなくてよい
   }
-  if (changed) { await saveVehicles(); renderVehicles(); renderList(); }
+  if (changed) { await saveVehicles(); }
+  renderVehicles(); renderList(); return list.length;
 }
+$('#btnCand').onclick = () => $('#candFile').click();
 $('#candFile').onchange = async e => {
-  try { const j = JSON.parse(await e.target.files[0].text()); macCands = j.candidates || {}; await kvSet('macCands', macCands); await applyMacVehicles(); toast('候補とMacの車両を読み込みました'); }
-  catch (er) { alert('候補ファイルを読み込めませんでした'); }
-  e.target.value = '';
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const txt = f.text ? await f.text() : await new Response(f).text();
+    const j = JSON.parse(txt);
+    if (!j.candidates) throw new Error('「スマホ用候補.json」ではありません（' + f.name + '）');
+    macCands = j.candidates; await kvSet('macCands', macCands);
+    const n = await applyMacVehicles();
+    const msg = `✓ 読み込みました：Macの車両 ${(macCands.vehicle_list || []).length}台（${new Date().toLocaleString('ja-JP')}）`;
+    await kvSet('candStatus', msg); $('#candStatus').textContent = msg; alert(msg + '\n「今の車両」から選べます。');
+  } catch (er) { alert('候補ファイルを読み込めませんでした。\n' + (er && er.message || er)); }
 };
 
-(async () => { macCands = (await kvGet('macCands')) || {}; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
+(async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if (DIRECT) {
   $('#directCard').classList.remove('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
   syncNow();
