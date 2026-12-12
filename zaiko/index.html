@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797117441';
+const PAGE_VER = '1797118087';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -406,7 +406,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
     if (getComputedStyle(input).width === '100%' || input.parentElement.classList.contains('sbox')) wrap.style.display = 'block';
     input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
     input.style.paddingRight = '44px'; input.style.width = '100%';
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = '🎤'; b.title = '話して検索';
+    // iPhone・iPadは、ボタンの代わりに「欄を押したのと同じ」ラベルにする（こうしないとキーボードが出ないことがある）
+    if (!input.id) input.id = 'vs' + Math.random().toString(36).slice(2);
+    const b = document.createElement(SR ? 'button' : 'label'); if (SR) b.type = 'button'; else b.htmlFor = input.id; b.textContent = '🎤'; b.title = '話して検索';
     b.style.cssText = 'position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:20px;padding:4px 8px;cursor:pointer;line-height:1';
     const tip = document.createElement('div');
     tip.style.cssText = 'display:none;position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:#fff8e6;border:1px solid #f0c36d;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.6;color:#333;box-shadow:0 2px 8px #0002';
@@ -420,7 +422,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
     const end = () => { rec = null; b.textContent = '🎤'; b.style.background = 'none'; input.placeholder = ph; };
     b.addEventListener('click', () => {
       if (rec) { rec.stop(); return; }
-      if (!SR) { input.focus(); say(IOS ? '👇 キーボードの <b>🎤（マイク）</b>を押して話してください。話し終わると、すぐ検索します。' + SETTING : KBD + SETTING, 12000); return; }   // この端末のブラウザは🎤ボタンに対応していない
+      if (!SR) { setTimeout(() => input.focus(), 0); say(IOS ? '👇 キーボードの右下か左下にある <b>🎤（マイク）</b>を押して話してください。話し終わると、すぐ検索します。<br><small>キーボードが出ないときは、検索の欄を直接押してください。</small>' + SETTING : KBD + SETTING, 12000); return; }   // この端末のブラウザは🎤ボタンに対応していない
       try { rec = new SR(); } catch (e) { input.focus(); say(KBD + SETTING); return; }
       rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;   // iPhone・iPadのSafariは、こちらの方が聞き取りやすい
       let text = '', err = '', tm = 0;
