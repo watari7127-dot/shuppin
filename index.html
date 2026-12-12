@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-4</p>
+  <p class="note" style="text-align:center">版 12/13-5</p>
 </main>
 
 <!-- 車両 -->
@@ -128,6 +128,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   </div>
   <div class="card">
     <label>写真（何枚でも）</label>
+    <div class="photos hidden" id="macPhotos"></div>
     <div class="photos" id="photos"></div>
     <div class="row"><button type="button" id="btnCam">📷 撮る</button><button type="button" id="btnLib">🖼 写真から選ぶ</button></div>
     <input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
@@ -345,7 +346,7 @@ async function drawVehParts(v) {
   const wait = mine.filter(i => !i.sent), mp = v.macParts;
   const row = (th, t, sub) => `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #eee">${th ? `<img src="${th}" style="width:52px;height:40px;object-fit:cover;border-radius:6px;flex:none">` : '<span style="width:52px;height:40px;background:#eee;border-radius:6px;flex:none"></span>'}<div style="flex:1;font-size:14px;color:#222">${t}${sub ? `<br><small style="color:#777">${sub}</small>` : ''}</div></div>`;
   let h = '';
-  if (mp) h += `<b style="color:#222">💻 Macに入っている部品 ${mp.length}件</b>` + (mp.length ? mp.map(p => row(p.thumb, `${escH(p.sku)}　${escH(p.name || '（部品名なし）')}`, [p.type && p.type !== '単品' ? p.type : '', p.memo].filter(Boolean).map(escH).join(' / '))).join('') : '<p style="margin:4px 0">まだありません</p>');
+  if (mp) h += `<b style="color:#222">💻 Macに入っている部品 ${mp.length}件</b>${DIRECT ? '<small>（押すと直せます）</small>' : ''}` + (mp.length ? mp.map(p => `<div data-macsku="${escH(p.sku)}" style="cursor:pointer">` + row(p.thumb, `${escH(p.sku)}　${escH(p.name || '（部品名なし）')}`, [p.type && p.type !== '単品' ? p.type : '', p.memo].filter(Boolean).map(escH).join(' / ')) + '</div>').join('') : '<p style="margin:4px 0">まだありません</p>');
   else if (mine.length) h += `この車両の部品（iPhoneにあるもの）${mine.length}件：` + mine.map(i => escH(i.data.part_name || '（名前なし）')).join('、');
   if (mp && wait.length) h += `<b style="color:#222;display:block;margin-top:8px">📱 iPhoneでまだMacに送っていない部品 ${wait.length}件</b>` + wait.map(i => row(i.photos[0] ? URL.createObjectURL(i.photos[0]) : '', escH(i.data.part_name || '（部品名なし）'), '未送信')).join('');
   if (!h) h = 'この車両の部品は、まだありません。';
@@ -443,6 +444,7 @@ function viewPhotos(blobs, start = 0) {
   document.body.appendChild(v); go(start);
 }
 function openEdit(it) {
+  macEditing = null; $('#macPhotos').classList.add('hidden'); $('#macPhotos').innerHTML = '';
   editing = it || null; const f = $('#f'); f.reset();
   show('edit');
   FIELDS.forEach(k => f.elements[k].value = (it ? it.data[k] : '') || (k === 'item_type' ? '単品' : ''));
@@ -588,8 +590,42 @@ $('#btnVoice').onclick = () => {
 };
 // 走行距離：入力中に全角数字を半角に、数字以外は消す
 document.querySelectorAll('input[name=mileage]').forEach(el => el.addEventListener('input', () => { const v = norm('mileage', el.value); if (v !== el.value) el.value = v; }));
-$('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };
+$('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { macEditing = null; openVehicle(editingVeh); return; } show('list'); renderList(); };
+
+// ---- Macに入っている部品を、iPhoneから直す（Mac直送でつながっているときだけ）----
+let macEditing = null;   // { sku }
+$('#vehPartList').addEventListener('click', async e => {
+  const r = e.target.closest('[data-macsku]'); if (!r) return;
+  if (!DIRECT) { toast('Macの部品を直せるのは、Mac直送（Macとつながっている時）だけです'); return; }
+  let j; try { toast('Macから読み込み中…'); j = await macFetch('sync.php?item=' + encodeURIComponent(r.dataset.macsku)); }
+  catch (err) { alert('Macから読み込めませんでした。\nMacとつながっているか確かめてください。\n（' + (err && err.message || err) + '）'); return; }
+  if (!j || !j.ok) { alert((j && j.error) || '読み込めませんでした'); return; }
+  const f = $('#f'); f.reset(); editing = null; macEditing = { sku: j.sku };
+  show('edit'); $('#htitle').textContent = 'Macの部品を直す';
+  FIELDS.forEach(k => f.elements[k].value = (j.data[k] ?? '') === null ? '' : String(j.data[k] ?? (k === 'item_type' ? '単品' : '')));
+  fillVehSelect($('#itemVehicle'), editingVeh ? editingVeh.uid : ''); $('#itemVehicle').disabled = true; applyItemVehicle();
+  photos = []; drawPhotos(); refs = []; drawRefs();
+  const mpb = $('#macPhotos'); mpb.innerHTML = (j.photos || []).map(u => `<div><img src="${u}"></div>`).join(''); mpb.classList.toggle('hidden', !(j.photos || []).length);
+  document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.add('hidden'));
+  $('#btnDel').classList.add('hidden'); showTax(); voiceReset();
+  $('#sentNote').classList.remove('hidden');
+  $('#sentNote').textContent = `💻 Macの商品 ${j.sku} を直しています。「保存」を押すと、Macにすぐ反映されます。写真は足すことができます（今ある写真を消すのはMacでしてください）。`;
+});
+async function saveMacEdit() {
+  await busy;
+  const f = $('#f'), data = {};
+  ['item_type','part_name','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'].forEach(k => data[k] = norm(k, f.elements[k].value));
+  const body = { action: 'update_item', sku: macEditing.sku, data, photos: [] };
+  for (const b of photos) body.photos.push(await b64(b));
+  try { const j = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした'); }
+  catch (err) { alert('Macに保存できませんでした。\nMacとつながっているか確かめて、もう一度「保存」を押してください。\n（' + (err && err.message || err) + '）'); return; }
+  toast(`✓ Macの ${macEditing.sku} を直しました`); macEditing = null;
+  $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false;
+  await refreshCands(); openVehicle(vehicles.find(v => editingVeh && v.uid === editingVeh.uid) || editingVeh);
+}
 $('#btnSave').onclick = async () => {
+  if (macEditing) return saveMacEdit();
   await busy;  // 写真の読み込みが終わってから保存
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
   const vehicle_uid = $('#itemVehicle').value;
