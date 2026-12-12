@@ -35,6 +35,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .viewer .vb{position:fixed;top:45%;background:none;border:0;color:#fff;font-size:44px;padding:10px 16px}.viewer .vt{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 20px);left:0;right:0;text-align:center;color:#fff;font-size:15px}
 .viewer .vx{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:12px;background:#fff3;color:#fff;border:0;font-size:16px}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;font-size:14px}
+.voice{border:2px solid #7b3fc4;background:#faf6ff}.voice .big{margin:0 0 6px}.voice .rec{background:#c62828;color:#fff;border-color:#c62828;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.6}}.voice textarea{font-size:15px}.voice .vok{color:#4a1f80;font-size:13px;margin:6px 0 0;line-height:1.6}
 </style></head>
 <body>
 <header><h1 id="htitle">出品入力</h1><button id="btnBack" class="hidden">一覧へ</button></header>
@@ -79,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-18</p>
+  <p class="note" style="text-align:center">版 12/13-1</p>
 </main>
 
 <!-- 車両 -->
@@ -113,6 +115,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 <main id="vEdit" class="hidden">
 <form id="f">
   <p class="card note hidden" id="sentNote" style="background:#eef7ee"></p>
+  <div class="card voice">
+    <button type="button" class="big" id="btnVoice">🎤 話して入力</button>
+    <textarea id="voiceText" rows="2" placeholder="例：右フロントドア　傷あり　動作確認済み　5000円　100サイズ　棚A3"></textarea>
+    <div class="row" style="margin-top:6px"><button type="button" class="primary" id="btnVoiceApply">✍ 各欄に入れる</button><button type="button" id="btnVoiceUndo" class="hidden" style="flex:0 0 auto">↩ 元に戻す</button></div>
+    <p class="vok" id="voiceNote"></p>
+  </div>
   <div class="card" style="border:2px solid #0b63c5">
     <label>🚗 どの車両の部品？</label><select id="itemVehicle"></select>
     <label>車台番号 <small>🔒非公開（入れると、同じ車台番号の車両に自動で紐付きます）</small></label><input name="chassis_no" id="itemChassis" data-combo autocapitalize="characters" placeholder="MK32S-111370">
@@ -422,7 +430,7 @@ function openEdit(it) {
   applyItemVehicle();
   photos = it ? [...it.photos] : []; drawPhotos();
   refs = it ? [...(it.refs || [])] : []; drawRefs();
-  $('#btnDel').classList.toggle('hidden', !it); showTax(); show('edit');
+  $('#btnDel').classList.toggle('hidden', !it); showTax(); voiceReset(); show('edit');
   $('#sentNote').classList.toggle('hidden', !(it && it.sent));
   if (it && it.sent) $('#sentNote').textContent = `この商品はMacに送信済みです${it.sku ? '（' + it.sku + '）' : ''}。文字の直しはMacの出品管理表でしてください。写真を足して「保存」すると、足した写真だけMacに追加されます。`;
 }
@@ -432,6 +440,125 @@ const taxOf = u => Math.floor(u * 0.1 + 1e-9);
 function showTax() { const u = parseInt(norm('unit_price', $('#f').elements.unit_price.value), 10);
   $('#taxView').textContent = isNaN(u) ? '' : `消費税 ${taxOf(u).toLocaleString()}円　合計商品代 ${(u + taxOf(u)).toLocaleString()}円（税込）`; }
 $('#f').elements.unit_price.addEventListener('input', showTax);
+
+// ---- 音声入力：話した言葉を、部品名・状態・値段などの欄に振り分ける（iPhoneの中だけで処理。お金はかかりません）----
+// 例：「右フロントドア 傷あり 動作確認済み 値段5000円 100サイズ 棚A3 説明 ……」
+const NUM = '[0-9０-９〇零一二三四五六七八九十百千万.,，]+';
+function jnum(s) {   // 「3万5000」「五千」「5,000」→ 数
+  s = String(s).normalize('NFKC').replace(/[,，]/g, '').replace(/[〇零一二三四五六七八九]/g, c => '〇一二三四五六七八九'.indexOf(c) >= 0 ? '〇一二三四五六七八九'.indexOf(c) : 0);
+  let total = 0, sec = 0, num = '';
+  for (const c of s) {
+    if (/[0-9.]/.test(c)) num += c;
+    else if ('十百千'.includes(c)) { sec += (num ? parseFloat(num) : 1) * {十: 10, 百: 100, 千: 1000}[c]; num = ''; }
+    else if (c === '万') { total += (sec + (num ? parseFloat(num) : 0)) * 10000; sec = 0; num = ''; }
+  }
+  const v = Math.round(total + sec + (num ? parseFloat(num) : 0)); return isNaN(v) ? 0 : v;
+}
+const VOICE_KEYS = [   // 言葉の頭につける「見出し」→ どの欄か
+  ['part_numbers', '品番|部品番号|純正番号|パーツナンバー|パーツ番号'], ['description', '説明|備考'], ['memo', 'メモ|保管場所|置き場所'], ['shelf', '棚'],
+  ['unit_price', '値段|価格|単価|金額|売値'], ['weight', '重さ|重量'], ['mileage', '走行距離|走行'], ['car_year', '年式'], ['part_name', '部品名'],
+];
+const V_COND = [
+  [/未使用に近い|ほぼ新品|新品同様|ほぼ未使用/, '未使用に近い'], [/新品|未使用/, '新品・未使用'],
+  [/目立った(傷|キズ|きず)(や汚れ)?(は)?(なし|無し|ない)|(傷|キズ|きず)(は)?(なし|無し|ない)|美品|綺麗|きれい|キレイ/, '目立った傷や汚れなし'],
+  [/(やや|少し|多少|ちょっと)(の)?(傷|キズ|きず|汚れ|よごれ)|小(傷|キズ)|(すり|擦り|スリ)(傷|キズ)/, 'やや傷や汚れあり'],
+  [/(全体的に)?状態(が|は)?(悪い|わるい)|ボロ|ぼろ/, '全体的に状態が悪い'],
+  [/(傷|キズ|きず|汚れ|よごれ|へこみ|凹み|ヘコミ)(が|も)?(あり|有り|ある)/, '傷や汚れあり'],
+];
+const V_OPER = [[/ジャンク|部品取り/, 'ジャンク（部品取り）'], [/未確認|確認(して)?(い)?ない|確認できてない/, '未確認'],
+  [/動作(確認)?(済み|済|OK|オーケー|良好|問題なし|しました)|確認済み|動作品/i, '動作確認済み']];
+const V_SHIP = [[/送料(込み|込|無料|なし)|送料.{0,3}(出品者|こちら)負担/, '送料込み（出品者負担）'], [/着払い|ちゃくばらい/, '着払い（落札者負担）'], [/送料別|元払い/, '送料別（落札者負担・先払い）']];
+const vMatch = (list, t) => { for (const [re, v] of list) { const m = t.match(re); if (m) return { v, i: m.index }; } return null; };
+
+function voiceParse(text) {
+  const out = {};
+  let t = text.normalize('NFKC').replace(/ハイフン|ダッシュ/g, '-').replace(/[。、]|,(?![0-9])/g, ' ').trim();
+  // 見出しで区切る
+  const re = new RegExp(VOICE_KEYS.map(([, w]) => w).join('|'), 'g');
+  const cuts = []; let m; while ((m = re.exec(t))) cuts.push({ i: m.index, w: m[0], key: VOICE_KEYS.find(([, w]) => new RegExp('^(' + w + ')$').test(m[0]))[0] });
+  let rest = t.slice(0, cuts.length ? cuts[0].i : t.length);   // 見出しのない部分（部品名・状態など）
+  const lead = rest;
+  cuts.forEach((c, n) => {
+    let seg = t.slice(c.i + c.w.length, n + 1 < cuts.length ? cuts[n + 1].i : t.length).replace(/^\s*(は|が|:|：)?\s*/, '');
+    let used = '';
+    if (c.key === 'description') { out.description = seg.trim(); used = seg; }
+    else if (c.key === 'memo') { out.memo = seg.trim(); used = seg; }
+    else if (c.key === 'shelf') { const x = seg.match(/^[A-Za-z0-9\-]+(\s*[0-9]+)?(段目?)?/); if (x) { out.memo = '棚' + x[0].replace(/\s+/g, ''); used = x[0]; } }
+    else if (c.key === 'part_numbers') { const x = seg.match(/^[A-Za-z0-9\-\s]+/); if (x && /[0-9A-Za-z]/.test(x[0])) { out.part_numbers = x[0].trim(); used = x[0]; } }
+    else if (c.key === 'part_name') { const x = seg.split(/\s+/)[0]; out.part_name = (window.partFind && partFind(x)) || x; used = x; }
+    else if (c.key === 'car_year') { const x = seg.match(new RegExp('^(平成|令和|昭和)?\\s*(' + NUM + ')\\s*年?')); if (x) { let y = jnum(x[2]); if (x[1] === '平成') y += 1988; else if (x[1] === '令和') y += 2018; else if (x[1] === '昭和') y += 1925; if (y > 1950 && y < 2100) out.car_year = y + '年'; used = x[0]; } }
+    else { const x = seg.match(new RegExp('^(' + NUM + ')\\s*(円|キログラム|キロ|kg|km|KM)?')); if (x) { const v = jnum(x[1]);
+      if (c.key === 'unit_price') out.unit_price = String(v); else if (c.key === 'mileage') out.mileage = String(v); else if (c.key === 'weight') out.weight = x[1].normalize('NFKC').replace(/[,，]/g, '') + 'kg'; used = x[0]; } }
+    rest += ' ' + seg.slice(used.length);   // 使わなかった言葉は、見出しのない部分に戻す
+  });
+  // 見出しがなくても分かるもの
+  const c = vMatch(V_COND, rest); if (c) out.condition = c.v;
+  const o = vMatch(V_OPER, rest); if (o) out.operation = o.v;
+  const s = vMatch(V_SHIP, rest); if (s) out.shipping_type = s.v;
+  let x;
+  if (!out.unit_price && (x = rest.match(new RegExp('(' + NUM + ')\\s*円')))) out.unit_price = String(jnum(x[1]));
+  if ((x = rest.match(new RegExp('(' + NUM + ')\\s*サイズ|サイズ\\s*(は)?\\s*(' + NUM + ')')))) { const n = jnum(x[1] || x[3]); if (n >= 40 && n <= 260) out.shipping_size = n + 'サイズ'; }
+  if (!out.weight && (x = rest.match(/([0-9]+(\.[0-9]+)?)\s*(キログラム|キロ|kg)/i)) && parseFloat(x[1]) < 1000) out.weight = x[1] + 'kg';
+  if (!out.memo && (x = rest.match(/棚\s*([A-Za-z0-9\-]+)/))) out.memo = '棚' + x[1];
+  const mk = DEFAULTS.maker.find(k => rest.includes(k)); if (mk) out.maker = mk;
+  // 部品名：標準の部品名から探す → なければ最初の言葉
+  if (!out.part_name) {
+    const p = window.partFind ? (partFind(lead) || partFind(rest)) : '';
+    if (p) out.part_name = p;
+    else {
+      let cut = lead.length;
+      for (const r of [...[V_COND, V_OPER, V_SHIP].flat().map(a => a[0]), new RegExp(NUM + '\\s*(円|サイズ|キロ|kg)'), /棚/, ...DEFAULTS.maker.map(k => new RegExp(k))]) { const mm = lead.match(r); if (mm && mm.index < cut) cut = mm.index; }
+      const w = lead.slice(0, cut).trim();
+      if (w && w.length <= 25 && !/^[0-9\s]+$/.test(w)) out.part_name = w;
+    }
+  }
+  return out;
+}
+const V_LABEL = { part_name: '部品名', part_numbers: '品番', condition: '状態', operation: '動作確認', unit_price: '単価', shipping_type: '送料', shipping_size: 'サイズ', weight: '重量', description: '説明', memo: 'メモ', maker: 'メーカー', car_year: '年式', mileage: '走行距離' };
+let voiceUndo = null;
+function voiceApply() {
+  const text = $('#voiceText').value.trim();
+  if (!text) { toast('先に話すか、言葉を入れてください'); return; }
+  const f = $('#f'), got = voiceParse(text), hasVeh = !!$('#itemVehicle').value, done = [];
+  voiceUndo = {}; FIELDS.forEach(k => voiceUndo[k] = f.elements[k].value);
+  for (const k of Object.keys(V_LABEL)) { const v = got[k];
+    if (!v || (hasVeh && VFIELDS.includes(k))) continue;   // 車両を選んでいるときは、車の情報は車両から
+    f.elements[k].value = (k === 'description' && f.elements[k].value && !f.elements[k].value.includes(v)) ? f.elements[k].value + '\n' + v : v;
+    done.push(`${V_LABEL[k]}「${k === 'unit_price' ? Number(v).toLocaleString() + '円' : k === 'mileage' ? Number(v).toLocaleString() + 'km' : v}」`);
+  }
+  showTax();
+  $('#voiceNote').textContent = done.length ? '✅ 入れました：' + done.join('・') + '　（違うところは手で直してください）' : '🤔 分かる言葉がありませんでした。もう一度話すか、手で入れてください。';
+  $('#btnVoiceUndo').classList.toggle('hidden', !done.length);
+}
+function voiceReset() { $('#voiceText').value = ''; $('#voiceNote').textContent = ''; $('#btnVoiceUndo').classList.add('hidden'); voiceUndo = null; if (vrec) vrec.abort(); }
+$('#btnVoiceApply').onclick = voiceApply;
+$('#btnVoiceUndo').onclick = () => { if (!voiceUndo) return; const f = $('#f'); FIELDS.forEach(k => f.elements[k].value = voiceUndo[k]); showTax(); voiceUndo = null;
+  $('#btnVoiceUndo').classList.add('hidden'); $('#voiceNote').textContent = '↩ 元に戻しました'; };
+// 🎤ボタン：ブラウザの音声認識が使えればそれで。使えない画面では、キーボードの🎤を案内
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let vrec = null, vtimer = 0;
+const kbdVoice = () => { $('#voiceNote').textContent = '👉 下の枠をタップ → キーボードの 🎤（マイク）を押して話す → 終わったら「✍ 各欄に入れる」を押してください。'; $('#voiceText').focus(); };
+const voiceBtn = on => { $('#btnVoice').textContent = on ? '⏹ 聞いています…（押すと止まる）' : '🎤 話して入力'; $('#btnVoice').classList.toggle('rec', on); };
+$('#btnVoice').onclick = () => {
+  if (vrec) { vrec.stop(); return; }
+  if (!SR || localStorage.getItem('voice_kbd')) { kbdVoice(); return; }
+  const base = $('#voiceText').value.trim() ? $('#voiceText').value.trim() + ' ' : '';
+  let err = '', heard = false;
+  try { vrec = new SR(); } catch (e) { localStorage.setItem('voice_kbd', '1'); kbdVoice(); return; }
+  vrec.lang = 'ja-JP'; vrec.interimResults = true; vrec.continuous = true;
+  const quiet = () => { clearTimeout(vtimer); vtimer = setTimeout(() => vrec && vrec.stop(), 2500); };   // 2.5秒だまったら終わり
+  vrec.onresult = e => { heard = true; $('#voiceText').value = base + Array.from(e.results).map(r => r[0].transcript).join(''); quiet(); };
+  vrec.onerror = e => { err = e.error; };
+  vrec.onend = () => { clearTimeout(vtimer); vrec = null; voiceBtn(false);
+    if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+      if (err === 'service-not-allowed' || !window.isSecureContext) localStorage.setItem('voice_kbd', '1');   // この画面では使えない → 次からキーボードの🎤
+      kbdVoice(); }
+    else if (err === 'network') $('#voiceNote').textContent = '📶 電波がないと🎤ボタンは使えません。下の枠をタップしてキーボードの🎤で話してください（電波なしでも使えます）。';
+    else if (heard) voiceApply();
+    else $('#voiceNote').textContent = '聞き取れませんでした。もう一度🎤を押して、はっきり話してください。'; };
+  try { vrec.start(); voiceBtn(true); $('#voiceNote').textContent = '🎙 どうぞ話してください（例：右フロントドア 傷あり 5000円 棚A3）'; quiet(); clearTimeout(vtimer); vtimer = setTimeout(() => vrec && !heard && vrec.stop(), 8000); }
+  catch (e) { vrec = null; localStorage.setItem('voice_kbd', '1'); kbdVoice(); }
+};
 // 走行距離：入力中に全角数字を半角に、数字以外は消す
 document.querySelectorAll('input[name=mileage]').forEach(el => el.addEventListener('input', () => { const v = norm('mileage', el.value); if (v !== el.value) el.value = v; }));
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { show('list'); renderList(); };

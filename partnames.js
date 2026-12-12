@@ -87,7 +87,7 @@ const PARTS = [
 
 // ひらがな・カタカナ・全角半角・大文字小文字・ゃ等の違いを気にせず比べる
 const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・ー\-]/g, '').replace(/[ぃぇ]/g, c => ({ 'ぃ': 'い', 'ぇ': 'え' })[c]);
-const SIDES = { '右': ['右', 'みぎ', 'r'], '左': ['左', 'ひだり', 'l'] };
+const SIDES = { '右': ['右', 'みぎ', 'r', '運転席', 'うんてんせき'], '左': ['左', 'ひだり', 'l', '助手席', 'じょしゅせき'] };
 const POS = { 'フロント': ['フロント', 'ふろんと', '前', 'まえ', 'f'], 'リア': ['リア', 'りあ', '後', 'うしろ', 'リヤ'] };
 
 const LIST = [];   // { name, keys[] }
@@ -101,7 +101,7 @@ for (const [base, pos, ...aliases] of PARTS) {
       keys.add(norm(sk) + bk);
       for (const pk of (POS[p] || [])) { keys.add(norm(sk) + norm(pk) + bk); keys.add(norm(pk) + bk); }
     }
-    LIST.push({ name, base: norm(base), keys: [...keys] });
+    LIST.push({ name, base: norm(base), disp: base, s, p, keys: [...keys] });
   }
 }
 
@@ -116,6 +116,30 @@ window.partSuggest = q => {
     else if (x.keys.some(k => k.includes(n))) mid.push(x.name);        // 途中に含む（例：ドア → スライドドア）
   }
   return [...first, ...rest, ...mid];
+};
+/** 話した言葉（文章）の中から、部品名を1つ探す。見つからなければ ''（音声入力で使う） */
+window.partFind = text => {
+  text = (text || '').replace(/(運転席|助手席|右|左|前|後ろ|フロント|リア)(側)?(の)/g, '$1');   // 「運転席のドア」→「運転席ドア」
+  const n = norm(text);
+  let best = 0, hits = [];
+  for (const x of LIST) for (const k of x.keys) {
+    if (k.length < 2 || !n.includes(k)) continue;
+    if (k.length > best) { best = k.length; hits = [x]; } else if (k.length === best && !hits.includes(x)) hits.push(x);
+  }
+  if (hits.length <= 1) return hits.length ? hits[0].name : '';
+  // 同じくらい当てはまる候補が複数 → 言葉の中の「右・左」「前・後ろ」で絞る
+  const t = text.normalize('NFKC');
+  const R = /右|みぎ|運転席|うんてんせき/.test(t), L = /左|ひだり|助手席|じょしゅせき/.test(t);
+  const F = /フロント|ふろんと|前|まえ/.test(t), B = /リア|りあ|リヤ|りや|後ろ|うしろ|後/.test(t);
+  const side = R && !L ? '右' : L && !R ? '左' : '';
+  let pos = F && !B ? 'フロント' : B && !F ? 'リア' : '';
+  if (!pos && /運転席|助手席|うんてんせき|じょしゅせき/.test(t)) pos = 'フロント';   // 運転席ドア = 前のドア
+  let m = hits.filter(x => (!side || !x.s || x.s === side) && (!pos || !x.p || x.p === pos));
+  if (!m.length) m = hits;
+  for (const w of [pos, side]) { const m2 = w ? m.filter(x => x.name.includes(w)) : []; if (m2.length) m = m2; }   // 例：「バンパー 後ろ」→ リアバンパー
+  if (m.length === 1) return m[0].name;
+  if (m.every(x => x.base === m[0].base)) return side + (m[0].p ? pos : '') + m[0].disp;   // 例：「ドア」だけ → ドア（右左はあとで選ぶ）
+  return m[0].name;
 };
 window.partNorm = norm;
 /** 候補を並べ替え：頭の文字で一致するものを上に（同じなら元の順） */
