@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-9</p>
+  <p class="note" style="text-align:center">版 12/13-10</p>
 </main>
 
 <!-- 車両 -->
@@ -500,6 +500,19 @@ const V_OPER = [[/ジャンク|部品取り/, 'ジャンク（部品取り）'],
 const V_SHIP = [[/送料(込み|込|無料|なし)|送料.{0,3}(出品者|こちら)負担/, '送料込み（出品者負担）'], [/着払い|ちゃくばらい/, '着払い（落札者負担）'], [/送料別|元払い/, '送料別（落札者負担・先払い）']];
 const vMatch = (list, t) => { for (const [re, v] of list) { const m = t.match(re); if (m) return { v, i: m.index }; } return null; };
 
+// ひらがなで入っても（キーボードの🎤は「とよた」「あると」のようになることがある）、カタカナの言葉と同じとみなす
+const kanaN = t => window.partNorm ? partNorm(t) : String(t || '');
+const toKata = t => String(t).replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const toHira = t => String(t).replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const MAKER_READ = { '日産': ['にっさん'], '三菱': ['みつびし'], 'いすゞ': ['いすず'], '日野': ['ひの'] };
+function findMaker(t) {   // → [メーカー名, 言葉の中の書き方] / null
+  for (const m of DEFAULTS.maker) for (const k of [m, ...(MAKER_READ[m] || [])]) for (const f of new Set([k, toKata(k), toHira(k)])) if (t.includes(f)) return [m, f];
+  return null;
+}
+// 前に入れた値・Macの候補と、ひらがな/カタカナの違いだけなら、そちらの書き方にそろえる（例：あると → アルト）
+function canon(field, v) { if (!v) return v; const n = kanaN(v);
+  const pool = [...(macCands[field] || []), ...vehicles.map(x => x.data[field])].filter(Boolean);
+  return pool.find(p => kanaN(p) === n) || (/^[ぁ-ゖー\s]+$/.test(v) && field !== 'memo' && field !== 'description' ? toKata(v) : v); }
 function voiceParse(text) {
   const out = {};
   let t = text.normalize('NFKC').replace(/ハイフン|ダッシュ/g, '-').replace(/[。、]|,(?![0-9])/g, ' ').trim();
@@ -530,7 +543,7 @@ function voiceParse(text) {
   if ((x = rest.match(new RegExp('(' + NUM + ')\\s*サイズ|サイズ\\s*(は)?\\s*(' + NUM + ')')))) { const n = jnum(x[1] || x[3]); if (n >= 40 && n <= 260) out.shipping_size = n + 'サイズ'; }
   if (!out.weight && (x = rest.match(/([0-9]+(\.[0-9]+)?)\s*(キログラム|キロ|kg)/i)) && parseFloat(x[1]) < 1000) out.weight = x[1] + 'kg';
   if (!out.memo && (x = rest.match(/棚\s*([A-Za-z0-9\-]+)/))) out.memo = '棚' + x[1];
-  const mk = DEFAULTS.maker.find(k => rest.includes(k)); if (mk) out.maker = mk;
+  const mk = findMaker(rest); if (mk) out.maker = mk[0];
   // 部品名：標準の部品名から探す → なければ最初の言葉
   if (!out.part_name) {
     const p = window.partFind ? (partFind(lead) || partFind(rest)) : '';
@@ -539,7 +552,7 @@ function voiceParse(text) {
       let cut = lead.length;
       for (const r of [...[V_COND, V_OPER, V_SHIP].flat().map(a => a[0]), new RegExp(NUM + '\\s*(円|サイズ|キロ|kg)'), /棚/, ...DEFAULTS.maker.map(k => new RegExp(k))]) { const mm = lead.match(r); if (mm && mm.index < cut) cut = mm.index; }
       const w = lead.slice(0, cut).trim();
-      if (w && w.length <= 25 && !/^[0-9\s]+$/.test(w)) out.part_name = w;
+      if (w && w.length <= 25 && !/^[0-9\s]+$/.test(w)) out.part_name = canon('part_name', w);
     }
   }
   return out;
@@ -631,11 +644,13 @@ function voiceParseVeh(text) {
     else out[c.key] = seg;
   });
   // 見出しのない言葉：メーカー・年式・走行距離・車名
-  const mk = DEFAULTS.maker.find(k => lead.includes(k)); if (mk && !out.maker) { out.maker = mk; lead = lead.replace(mk, ' '); }
+  const mk = findMaker(lead); if (mk && !out.maker) { out.maker = mk[0]; lead = lead.replace(mk[1], ' '); }
   let x;
   if (!out.car_year && (x = lead.match(/(平成|令和)\s*([0-9一二三四五六七八九十]+)\s*年|((19|20)[0-9]{2})\s*年/))) { if (x[3]) out.car_year = x[3] + '年'; else { const y = jnum(x[2]) + (x[1] === '平成' ? 1988 : 2018); out.car_year = y + '年'; } lead = lead.replace(x[0], ' '); }
   if (!out.mileage && (x = lead.match(new RegExp('(' + NUM + ')\\s*(キロ|km)')))) { out.mileage = String(jnum(x[1])); lead = lead.replace(x[0], ' '); }
   const w = lead.replace(/\s+/g, ' ').trim(); if (w && !out.car_name && w.length <= 20) out.car_name = w;
+  for (const k of ['car_name', 'grade', 'maker']) if (out[k]) out[k] = canon(k, out[k]);
+  if (out.maker) { const f = findMaker(out.maker); if (f) out.maker = f[0]; }
   return out;
 }
 const VV_LABEL = { chassis_no: '車台番号', maker: 'メーカー', car_name: '車名', model_code: '型式', katashiki_no: '型式指定番号', ruibetsu_no: '類別区分番号', car_year: '年式', grade: 'グレード', color_code: 'カラー', engine_code: 'エンジン', mileage: '走行距離', memo: 'メモ' };
