@@ -440,10 +440,17 @@ $('#btnSyncNow').onclick = () => syncNow(true);
 $('#btnExport').onclick = () => exportItems(false);
 $('#btnExportAll').onclick = () => exportItems(true);
 $('#btnClearSent').onclick = async () => {
-  const sent = (await allItems()).filter(i => i.sent);
-  if (!sent.length) { toast('送信済みのものはありません'); return; }
-  if (!confirm(`送信済みの${sent.length}件をスマホから消します。Macに取り込めたのを確認してから押してください。`)) return;
-  for (const it of sent) await delItem(it.uid); renderList();
+  const all = await allItems(), sent = all.filter(i => i.sent);
+  if (!all.length) { toast('消すものはありません'); return; }
+  if (sent.length) {
+    if (!confirm(`送信済みの${sent.length}件をスマホから消します。Macに取り込めたのを確認してから押してください。`)) return;
+    for (const it of sent) await delItem(it.uid);
+  } else {
+    // 「送信済み」の印がない（送ったあと「OK」を押さなかった）とき
+    if (!confirm(`「送信済み」の印が付いていませんが、${all.length}件全部をスマホから消しますか？\nMacの出品管理表に入っているのを確認してから「OK」を押してください。`)) return;
+    for (const it of all) await delItem(it.uid);
+  }
+  toast('スマホから消しました'); renderList();
 };
 $('#candFile').onchange = async e => {
   try { const j = JSON.parse(await e.target.files[0].text()); macCands = j.candidates || {}; await kvSet('macCands', macCands); toast('候補を読み込みました'); }
