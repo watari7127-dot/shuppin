@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797113427';
+const PAGE_VER = '1797116430';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -396,10 +396,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
 })();
 </script>
 <script>
-// 検索欄に 🎤 ボタンをつける（話した言葉で検索）。ブラウザが音声認識に対応していないときはボタンを出さない（キーボードの🎤は使えます）
+// 検索欄に 🎤 ボタンをつける（話した言葉で検索）。使えない端末・設定のときは、キーボードの🎤の使い方を案内する
 (() => {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR || !window.isSecureContext) return;
+  const SR = (window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
   document.querySelectorAll('input[type=search]').forEach(input => {
     const wrap = document.createElement('span'); wrap.style.cssText = 'position:relative;display:inline-block;flex:1;min-width:0';
     if (getComputedStyle(input).width === '100%' || input.parentElement.classList.contains('sbox')) wrap.style.display = 'block';
@@ -407,19 +406,34 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
     input.style.paddingRight = '44px'; input.style.width = '100%';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = '🎤'; b.title = '話して検索';
     b.style.cssText = 'position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:20px;padding:4px 8px;cursor:pointer;line-height:1';
-    wrap.appendChild(b);
+    const tip = document.createElement('div');
+    tip.style.cssText = 'display:none;position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:#fff8e6;border:1px solid #f0c36d;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.6;color:#333;box-shadow:0 2px 8px #0002';
+    wrap.append(b, tip);
+    let tipT = 0;
+    const say = (msg, ms = 9000) => { tip.innerHTML = msg; tip.style.display = 'block'; clearTimeout(tipT); tipT = setTimeout(() => tip.style.display = 'none', ms); };
+    tip.onclick = () => tip.style.display = 'none';
+    const KBD = '👉 検索の欄を押して、キーボードの <b>🎤（マイク）</b>を押して話してください。';
+    const SETTING = '<br><small>キーボードに🎤がないときは：iPhone・iPadの「設定」→「一般」→「キーボード」→「音声入力」をオンにしてください。</small>';
     let rec = null; const ph = input.placeholder;
     const end = () => { rec = null; b.textContent = '🎤'; b.style.background = 'none'; input.placeholder = ph; };
     b.addEventListener('click', () => {
       if (rec) { rec.stop(); return; }
-      try { rec = new SR(); } catch (e) { return; }
+      if (!SR) { input.focus(); say(KBD + SETTING); return; }   // この端末のブラウザは🎤ボタンに対応していない
+      try { rec = new SR(); } catch (e) { input.focus(); say(KBD + SETTING); return; }
       rec.lang = 'ja-JP'; rec.interimResults = true;
-      let text = '';
+      let text = '', err = '';
       rec.onresult = e => { text = Array.from(e.results).map(r => r[0].transcript).join('').replace(/[。、]/g, ' ').trim(); input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
-      rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('マイクが使えません。キーボードの🎤（マイク）で話してください。'); };
-      rec.onend = () => { end(); if (text && input.form) input.form.submit(); };   // Macの一覧などは、そのまま検索
+      rec.onerror = e => { err = e.error; };
+      rec.onend = () => { end();
+        if (err === 'not-allowed') { input.focus(); say('🎤 マイクが許可されていません。' + KBD + '<br><small>🎤ボタンを使うには：「設定」→「アプリ」→「Safari」→「マイク」を「確認」か「許可」にしてください。</small>'); }
+        else if (err === 'service-not-allowed' || err === 'audio-capture') { input.focus(); say('🎤 この端末の設定では🎤ボタンが使えません。' + KBD + '<br><small>「設定」→「Siri」で Siri をオンにすると🎤ボタンも使えるようになることがあります。</small>' + SETTING, 14000); }
+        else if (err === 'network') { input.focus(); say('📶 電波が弱いため聞き取れませんでした。' + KBD); }
+        else if (!text) say('聞き取れませんでした。もう一度🎤を押して、はっきり話してください。', 5000);
+        else if (input.form) input.form.submit();   // Macの一覧などは、そのまま検索
+      };
       window.voiceQ = true;  // 声で検索した、と記録する
-      try { rec.start(); b.textContent = '⏹'; b.style.background = '#fde2e2'; input.placeholder = '🎙 どうぞ話してください…'; } catch (e) { end(); }
+      try { rec.start(); b.textContent = '⏹'; b.style.background = '#fde2e2'; input.placeholder = '🎙 どうぞ話してください…'; say('🎙 どうぞ話してください（例：アルト ドア）', 4000); }
+      catch (e) { end(); input.focus(); say(KBD + SETTING); }
     });
   });
 })();
