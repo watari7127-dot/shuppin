@@ -104,7 +104,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797119114';
+const PAGE_VER = '1797119559';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -326,7 +326,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
       <p style="font-size:13px;color:#666;margin:0 0 6px">お電話の際は「管理番号」をお伝えください。商品を押すと詳しく見られます。</p>
       <ul class="pinlist">${a.map(no => { const i = byNo(no);
         return i ? `<li data-open="${esc(no)}"><img src="${esc(i.photos[0] || '')}" alt=""><div class="pt"><div class="pno">管理番号 ${esc(no)}</div>${esc(i.title)}<br><b>${i.noPrice ? '' : yen(i.price)}</b>${i.reserved ? ' <span style="color:#c0392b;font-weight:bold">予約済み</span>' : ''}</div><button class="px" data-unpin="${esc(no)}">外す</button></li>`
-          : `<li><div class="pt"><div class="pno">管理番号 ${esc(no)}</div><span style="color:#999">この商品は掲載が終わりました</span></div><button class="px" data-unpin="${esc(no)}">外す</button></li>`; }).join('')}</ul>
+          : `<li><div class="pt"><div class="pno">管理番号 ${esc(no)}</div><span style="color:#c0392b;font-weight:bold">売り切れ（掲載終了）</span></div><button class="px" data-unpin="${esc(no)}">外す</button></li>`; }).join('')}</ul>
       ${telBtn('')}
       <p style="text-align:right"><button class="px" id="pinClear" style="border:1px solid #e5a4a4;color:#c62828;background:#fff;border-radius:8px;padding:6px 10px">候補を全部消す</button></p>`;
     document.getElementById('modal').classList.add('open'); document.getElementById('modal').scrollTop = 0;
