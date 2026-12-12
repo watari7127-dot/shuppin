@@ -77,7 +77,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-15</p>
+  <p class="note" style="text-align:center">版 12/12-16</p>
 </main>
 
 <!-- 車両 -->
@@ -352,12 +352,15 @@ $('#btnVehDel').onclick = async () => {
 function applyItemVehicle() { const has = !!$('#itemVehicle').value; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.toggle('hidden', has));
   // 車両を選んだら、車台番号はその車両のもの（ここでは変えない）
   const ch = $('#itemChassis'), vh = vehicles.find(v => v.uid === $('#itemVehicle').value);
-  if (vh) { ch.value = vh.data.chassis_no || ''; ch.readOnly = true; ch.dataset.fromVeh = '1'; $('#chHint').textContent = '🚗 メーカー・車名・型式などは、この車両の内容が入ります。'; }
-  else { if (ch.dataset.fromVeh) { ch.value = ''; delete ch.dataset.fromVeh; } ch.readOnly = false; matchChassis(true); } }
+  if (vh) { ch.value = vh.data.chassis_no || ''; ch.dataset.fromVeh = '1'; $('#chHint').textContent = '🚗 この車両の部品として保存します。メーカー・車名・型式などは、この車両の内容が入ります。'; }
+  else { if (ch.dataset.fromVeh) { ch.value = ''; delete ch.dataset.fromVeh; } matchChassis(true); } }
 // 車台番号を入れたら、同じ車台番号の車両を探して紐付ける（iPhoneの車両 → Macの車両の順）
 function matchChassis(quiet) {
   const ch = norm('chassis_no', $('#itemChassis').value), hint = $('#chHint');
-  if ($('#itemVehicle').value) return;
+  // 車両を選んでいるのに、ちがう車台番号に書きかえたら、その車台番号の方に合わせる（2つが食いちがわないように）
+  const sel = vehicles.find(v => v.uid === $('#itemVehicle').value);
+  if (sel) { if (ch === (sel.data.chassis_no || '')) return;
+    $('#itemVehicle').value = ''; delete $('#itemChassis').dataset.fromVeh; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.remove('hidden')); }
   if (!ch) { hint.textContent = ''; return; }
   const v = vehicles.find(v => v.data.chassis_no === ch);
   if (v && $('#f').elements.item_type.value !== '車両無') { $('#itemVehicle').value = v.uid; applyItemVehicle(); if (!quiet) toast('🚗 登録済みの車両に紐付けました'); return; }
