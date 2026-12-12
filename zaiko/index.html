@@ -65,6 +65,7 @@ header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-r
   <div class="contact" id="contact"></div><div id="ctel" style="text-align:center;margin-bottom:20px"></div>
 </div>
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
+<script src="../partnames.js"></script>
 <script>
 const LABELS = {no:'管理番号',item_type:'区分',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -90,8 +91,12 @@ function splitTerm(t, d = 0) {
   }
   return [t];
 }
+// 同じ部品の言い方（リアゲート＝バックドア＝テールゲート など、部品名の表 partnames.js）も同じとみなす
+const ALTS = new Map();
+const alts = t => { if (!ALTS.has(t)) { const a = window.partAliases && partAliases(t); ALTS.set(t, a ? [...new Set([t, ...a.map(norm)])] : [t]); } return ALTS.get(t); };
+const hit = (hay, t) => alts(t).some(a => hay.includes(a));
 const terms = s => String(s ?? '').normalize('NFKC').replace(/[。、，！？!?]/g, ' ').split(/\s+/).map(norm).filter(Boolean)
-  .flatMap(t => { vocab(); return ALLHAY.includes(t) ? [t] : splitTerm(t); });
+  .flatMap(t => { vocab(); return ALLHAY.includes(t) || alts(t).length > 1 ? [t] : splitTerm(t); });
 let items = [], phone = '', itemNote = '';
 const telHref = () => 'tel:' + phone.normalize('NFKC').replace(/[^\d+]/g, '');
 const telBtn = no => phone ? `<a class="tel" href="${telHref()}">📞 電話で問い合わせる <small>${esc(phone)}</small></a>${no ? `<div style="font-size:13px;color:#666;margin-top:4px">お電話の際は「管理番号 ${esc(no)}」とお伝えください</div>` : ''}` : '';
@@ -99,7 +104,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797118366';
+const PAGE_VER = '1797119114';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -153,12 +158,12 @@ function render() {
   }
   const base = v === 'star' ? favs : car ? items.filter(i => i.car === car.key) : items;
   const findItems = T => base.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
-    const hay = itemHay(i); return T.every(t => hay.includes(t)); });
+    const hay = itemHay(i); return T.every(t => hit(hay, t)); });
   let list = findItems(ts);
   // 検索中は、販売車両（中古車）・部品取り車も、メーカー・車名・型式・年式・色・走行距離などで探して先頭に出す
   const carHit = c => { if (mk && c.maker !== mk) return false; if (ty === '単品' || ty === '車両無') return false; if (ty === '車両' && c.kind !== '販売車両') return false;
     const hay = norm([carName(c), c.maker, c.car_name, c.model_code, c.car_year, c.grade, c.color_code, c.engine_code, c.mileage, c.kind, c.kind === '販売車両' ? '中古車 販売車両 車両' : '部品取り車'].join(' '));
-    return T.every(t => hay.includes(t)); };
+    return T.every(t => hit(hay, t)); };
   let T = ts;
   let topCars = v === 'star' ? favCars : searching ? cars.filter(carHit).sort((a, b) => (b.kind === '販売車両') - (a.kind === '販売車両')) : [];  // おすすめ・検索に合う車を先頭に
   // 全部の言葉に合う在庫がないとき（例：アルト ドア）→ 後ろの言葉を外して、合う在庫（アルトの在庫）を出す
