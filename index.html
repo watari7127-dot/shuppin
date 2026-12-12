@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-5</p>
+  <p class="note" style="text-align:center">版 12/13-6</p>
 </main>
 
 <!-- 車両 -->
@@ -95,6 +95,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="fileVRefCam" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="fileVRefLib" accept="image/*" multiple class="hidden">
     <p class="note">写真を撮っても、文字は自動では入りません。下の欄に入力してください。</p>
+  </div>
+  <div class="card voice">
+    <button type="button" class="big" id="btnVVoice">🎤 話して入力</button>
+    <textarea id="vVoiceText" rows="2" placeholder="例：ホンダ N-BOX 型式 DBA-JF1 年式 2013年 カラー NH851M 走行距離 8万5000キロ"></textarea>
+    <div class="row" style="margin-top:6px"><button type="button" class="primary" id="btnVVoiceApply">✍ 各欄に入れる</button><button type="button" id="btnVVoiceUndo" class="hidden" style="flex:0 0 auto">↩ 元に戻す</button></div>
+    <p class="vok" id="vVoiceNote"></p>
   </div>
   <div class="card">
     <label>車台番号 <small>🔒非公開</small></label><input name="chassis_no" autocapitalize="characters" placeholder="JF1-1234567">
@@ -328,6 +334,7 @@ function drawVRefs() {
 }
 function openVehicle(v) {
   editingVeh = v || null; const vf = $('#vf'); vf.reset(); show('vehicle');
+  $('#vVoiceText').value = ''; $('#vVoiceNote').textContent = ''; $('#btnVVoiceUndo').classList.add('hidden'); vvUndo = null;
   vf.elements.chassis_no.value = v ? (v.data.chassis_no || '') : ''; vf.elements.memo.value = v ? (v.data.memo || '') : '';
   VFIELDS.forEach(k => vEl(k).value = v ? (v.data[k] || '') : '');
   vrefs = v ? [...(v.refs || [])] : []; drawVRefs();
@@ -590,6 +597,75 @@ $('#btnVoice').onclick = () => {
 };
 // 走行距離：入力中に全角数字を半角に、数字以外は消す
 document.querySelectorAll('input[name=mileage]').forEach(el => el.addEventListener('input', () => { const v = norm('mileage', el.value); if (v !== el.value) el.value = v; }));
+// ---- 車両画面の音声入力：メーカー・車名・型式・年式・カラーなどに振り分ける ----
+const LETTERS = [['ダブリュー','W'],['エックス','X'],['エイチ','H'],['エッチ','H'],['キュー','Q'],['アール','R'],['ジェー','J'],['ジェイ','J'],['ゼット','Z'],['ティー','T'],['ディー','D'],['ブイ','V'],['ビー','B'],['シー','C'],['エフ','F'],['ジー','G'],['ケー','K'],['ケイ','K'],['エル','L'],['エム','M'],['エヌ','N'],['ピー','P'],['エス','S'],['ユー','U'],['ワイ','Y'],['エー','A'],['エイ','A'],['イー','E'],['アイ','I'],['オー','O'],['ゼロ','0'],['まる','0']];
+const codeOf = t => { t = t.normalize('NFKC'); for (const [k, v] of LETTERS) t = t.split(k).join(v);
+  return t.replace(/ハイフン|ダッシュ|の/g, '-').replace(/[^A-Za-z0-9\-]/g, '').toUpperCase(); };
+// 言葉の頭から、英数字（エム・ケーなどの読みも）の部分だけ取る → [コード, 残り]
+const codeTake = seg => { let t = seg.normalize('NFKC'); for (const [k, v] of LETTERS) t = t.split(k).join(v);
+  t = t.replace(/ハイフン|ダッシュ/g, '-'); const m = t.match(/^[\sA-Za-z0-9\-ー－]+/); if (!m) return ['', seg];
+  return [m[0].replace(/[ー－]/g, '-').replace(/\s+/g, '').toUpperCase(), t.slice(m[0].length)]; };
+const VKEYS = [['chassis_no', '車台番号|車体番号|シャーシ番号'], ['katashiki_no', '型式指定番号|型式指定'], ['ruibetsu_no', '類別区分番号|類別区分|類別番号|類別'],
+  ['engine_code', 'エンジン型式|エンジン番号|エンジン'], ['model_code', '型式'], ['color_code', 'カラーコード|カラー番号|カラー|色番号|色'], ['car_year', '年式'], ['mileage', '走行距離|走行'],
+  ['grade', 'グレード'], ['car_name', '車名'], ['maker', 'メーカー'], ['memo', 'メモ|入手先']];
+function voiceParseVeh(text) {
+  const out = {}; const t = text.normalize('NFKC').replace(/[。、]|,(?![0-9])/g, ' ').trim();
+  const re = new RegExp(VKEYS.map(([, w]) => w).join('|'), 'g'); const cuts = []; let m;
+  while ((m = re.exec(t))) cuts.push({ i: m.index, w: m[0], key: VKEYS.find(([, w]) => new RegExp('^(' + w + ')$').test(m[0]))[0] });
+  let lead = t.slice(0, cuts.length ? cuts[0].i : t.length);
+  cuts.forEach((c, n) => {
+    const seg = t.slice(c.i + c.w.length, n + 1 < cuts.length ? cuts[n + 1].i : t.length).replace(/^\s*(は|が|:|：)?\s*/, '').trim();
+    if (!seg) return;
+    if (['chassis_no', 'model_code', 'color_code', 'engine_code'].includes(c.key)) { const [v, rest] = codeTake(seg); if (v) out[c.key] = v; lead += ' ' + rest; }
+    else if (c.key === 'katashiki_no' || c.key === 'ruibetsu_no') { const v = String(jnum(seg.replace(/[^0-9０-９〇零一二三四五六七八九十百千万]/g, '')) || '').replace(/^0$/, ''); const d = seg.normalize('NFKC').replace(/\D/g, ''); out[c.key] = d || v; }
+    else if (c.key === 'car_year') { const x = seg.match(new RegExp('^(平成|令和|昭和)?\\s*(' + NUM + ')')); if (x) { let y = jnum(x[2]); if (x[1] === '平成') y += 1988; else if (x[1] === '令和') y += 2018; else if (x[1] === '昭和') y += 1925; if (y > 1950 && y < 2100) out.car_year = y + '年'; } }
+    else if (c.key === 'mileage') { const x = seg.match(new RegExp('^(' + NUM + ')')); if (x) out.mileage = String(jnum(x[1])); }
+    else out[c.key] = seg;
+  });
+  // 見出しのない言葉：メーカー・年式・走行距離・車名
+  const mk = DEFAULTS.maker.find(k => lead.includes(k)); if (mk && !out.maker) { out.maker = mk; lead = lead.replace(mk, ' '); }
+  let x;
+  if (!out.car_year && (x = lead.match(/(平成|令和)\s*([0-9一二三四五六七八九十]+)\s*年|((19|20)[0-9]{2})\s*年/))) { if (x[3]) out.car_year = x[3] + '年'; else { const y = jnum(x[2]) + (x[1] === '平成' ? 1988 : 2018); out.car_year = y + '年'; } lead = lead.replace(x[0], ' '); }
+  if (!out.mileage && (x = lead.match(new RegExp('(' + NUM + ')\\s*(キロ|km)')))) { out.mileage = String(jnum(x[1])); lead = lead.replace(x[0], ' '); }
+  const w = lead.replace(/\s+/g, ' ').trim(); if (w && !out.car_name && w.length <= 20) out.car_name = w;
+  return out;
+}
+const VV_LABEL = { chassis_no: '車台番号', maker: 'メーカー', car_name: '車名', model_code: '型式', katashiki_no: '型式指定番号', ruibetsu_no: '類別区分番号', car_year: '年式', grade: 'グレード', color_code: 'カラー', engine_code: 'エンジン', mileage: '走行距離', memo: 'メモ' };
+let vvUndo = null;
+const vvEl = k => k === 'chassis_no' || k === 'memo' ? $('#vf').elements[k] : vEl(k);
+function vVoiceApply() {
+  const text = $('#vVoiceText').value.trim(); if (!text) { toast('先に話すか、言葉を入れてください'); return; }
+  const got = voiceParseVeh(text), done = []; vvUndo = {};
+  for (const k of Object.keys(VV_LABEL)) { const el = vvEl(k); vvUndo[k] = el.value; const v = got[k]; if (!v) continue;
+    el.value = v; done.push(`${VV_LABEL[k]}「${k === 'mileage' ? Number(v).toLocaleString() + 'km' : v}」`); }
+  $('#vVoiceNote').textContent = done.length ? '✅ 入れました：' + done.join('・') + '　（違うところは手で直してください）' : '🤔 分かる言葉がありませんでした。「型式 ○○」のように、欄の名前のあとに話してください。';
+  $('#btnVVoiceUndo').classList.toggle('hidden', !done.length);
+}
+$('#btnVVoiceApply').onclick = vVoiceApply;
+$('#btnVVoiceUndo').onclick = () => { if (!vvUndo) return; for (const k in vvUndo) vvEl(k).value = vvUndo[k]; vvUndo = null; $('#btnVVoiceUndo').classList.add('hidden'); $('#vVoiceNote').textContent = '↩ 元に戻しました'; };
+// 🎤ボタン（部品画面と同じしくみ）
+function micButton(btn, area, note, apply) {
+  let rec = null, tm = 0;
+  const label = btn.textContent;
+  const kbd = () => { note.textContent = '👉 下の枠をタップ → キーボードの 🎤（マイク）を押して話す → 終わったら「✍ 各欄に入れる」を押してください。'; area.focus(); };
+  const state = on => { btn.textContent = on ? '⏹ 聞いています…（押すと止まる）' : label; btn.classList.toggle('rec', on); };
+  btn.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    if (!SR || localStorage.getItem('voice_kbd')) { kbd(); return; }
+    const base = area.value.trim() ? area.value.trim() + ' ' : ''; let err = '', heard = false;
+    try { rec = new SR(); } catch (e) { localStorage.setItem('voice_kbd', '1'); kbd(); return; }
+    rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;
+    const quiet = ms => { clearTimeout(tm); tm = setTimeout(() => rec && rec.stop(), ms); };
+    rec.onresult = e => { heard = true; area.value = base + Array.from(e.results).map(r => r[0].transcript).join(''); quiet(2500); };
+    rec.onerror = e => { err = e.error; };
+    rec.onend = () => { clearTimeout(tm); rec = null; state(false);
+      if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') { if (err === 'service-not-allowed' || !window.isSecureContext) localStorage.setItem('voice_kbd', '1'); kbd(); }
+      else if (err === 'network') note.textContent = '📶 電波がないと🎤ボタンは使えません。下の枠をタップしてキーボードの🎤で話してください。';
+      else if (heard) apply(); else note.textContent = '聞き取れませんでした。もう一度🎤を押して、はっきり話してください。'; };
+    try { rec.start(); state(true); note.textContent = '🎙 どうぞ話してください'; quiet(8000); } catch (e) { rec = null; localStorage.setItem('voice_kbd', '1'); kbd(); }
+  };
+}
+micButton($('#btnVVoice'), $('#vVoiceText'), $('#vVoiceNote'), vVoiceApply);
 $('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { macEditing = null; openVehicle(editingVeh); return; } show('list'); renderList(); };
 
 // ---- Macに入っている部品を、iPhoneから直す（Mac直送でつながっているときだけ）----
