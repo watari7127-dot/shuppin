@@ -98,7 +98,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797109826';
+const PAGE_VER = '1797113427';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -344,6 +344,55 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
     const li = e.target.closest('[data-open]'); if (li) { const i = byNo(li.dataset.open); if (i) open(i); }
   });
   bar();
+})();
+</script>
+<script>
+// ---- 写真を押すと全画面で大きく表示。指2本で拡大・縮小、2回タップで拡大/元に戻す、拡大中は指で動かせる、左右スワイプで次の写真 ----
+(() => {
+  const css = document.createElement('style');
+  css.textContent = `#zv{position:fixed;inset:0;z-index:50;background:#000;display:none;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+#zv.open{display:block}#zv img{position:absolute;left:50%;top:50%;max-width:100vw;max-height:100vh;transform-origin:center center;will-change:transform;-webkit-user-drag:none}
+#zv .zx{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:10px;z-index:2;border:0;background:#fff3;color:#fff;font-size:18px;padding:8px 14px;border-radius:20px;cursor:pointer}
+#zv .zn{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);left:0;right:0;text-align:center;color:#fff;font-size:14px;z-index:2;pointer-events:none;text-shadow:0 1px 2px #000}
+#zv .zb{position:fixed;top:50%;transform:translateY(-50%);z-index:2;border:0;background:#0006;color:#fff;font-size:32px;width:46px;height:64px;border-radius:8px;cursor:pointer}
+#zv .zp{left:6px}#zv .zq{right:6px}.main{cursor:zoom-in}`;
+  document.head.appendChild(css);
+  const v = document.createElement('div'); v.id = 'zv';
+  v.innerHTML = '<img alt=""><button class="zx">✕ 閉じる</button><button class="zb zp">‹</button><button class="zb zq">›</button><div class="zn"></div>';
+  document.body.appendChild(v);
+  const img = v.querySelector('img');
+  let list = [], n = 0, s = 1, x = 0, y = 0;
+  const draw = () => { img.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) scale(${s})`; };
+  const reset = () => { s = 1; x = 0; y = 0; draw(); };
+  const go = k => { if (!list.length) return; n = (k + list.length) % list.length; img.src = list[n]; reset();
+    v.querySelector('.zn').textContent = (list.length > 1 ? `${n + 1} / ${list.length}　` : '') + '指2本で拡大・縮小／2回タップで拡大';
+    v.querySelectorAll('.zb').forEach(b => b.hidden = list.length < 2); };
+  const show = (photos, k) => { list = photos; v.classList.add('open'); go(k); };
+  const close = () => { v.classList.remove('open'); if (typeof showPhoto === 'function') showPhoto(n); };
+  v.querySelector('.zx').onclick = close;
+  v.querySelector('.zp').onclick = () => go(n - 1);
+  v.querySelector('.zq').onclick = () => go(n + 1);
+  // 詳しい画面の大きい写真を押したら開く
+  document.getElementById('modal').addEventListener('click', e => { if (e.target.classList.contains('main') && cur && cur.photos.length) show(cur.photos, curN); });
+  // 指の操作
+  let pts = new Map(), start = null, lastTap = 0, moved = false;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  v.addEventListener('pointerdown', e => { if (e.target.tagName === 'BUTTON') return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); v.setPointerCapture(e.pointerId); moved = false;
+    start = pts.size === 2 ? { d: dist(), s, x, y, m: mid() } : { px: e.clientX, py: e.clientY, x, y }; });
+  v.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && start.d) { const m = mid(); s = Math.min(6, Math.max(1, start.s * dist() / start.d)); x = start.x + (m.x - start.m.x); y = start.y + (m.y - start.m.y); moved = true; draw(); }
+    else if (pts.size === 1 && start.px !== undefined) { const dx = e.clientX - start.px, dy = e.clientY - start.py; if (Math.abs(dx) + Math.abs(dy) > 8) moved = true; if (s > 1) { x = start.x + dx; y = start.y + dy; draw(); } } });
+  const up = e => { if (!pts.has(e.pointerId)) return; const one = pts.size === 1; pts.delete(e.pointerId);
+    if (one && start && start.px !== undefined) { const dx = e.clientX - start.px;
+      if (s === 1 && Math.abs(dx) > 50 && list.length > 1) go(n + (dx < 0 ? 1 : -1));   // 左右にスワイプ → 次・前の写真
+      else if (!moved) { const t = Date.now(); if (t - lastTap < 350) { if (s > 1) reset(); else { s = 2.5; x = (window.innerWidth / 2 - e.clientX) * 1.5; y = (window.innerHeight / 2 - e.clientY) * 1.5; draw(); } lastTap = 0; } else lastTap = t; } }
+    if (s < 1.05 && pts.size === 0) reset();
+    start = pts.size === 1 ? (() => { const p = [...pts.values()][0]; return { px: p.x, py: p.y, x, y }; })() : null; };
+  v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  // パソコン：ホイールで拡大・縮小
+  v.addEventListener('wheel', e => { e.preventDefault(); s = Math.min(6, Math.max(1, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); if (s === 1) { x = 0; y = 0; } draw(); }, { passive: false });
+  document.addEventListener('keydown', e => { if (!v.classList.contains('open')) return; if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } if (e.key === 'ArrowLeft') go(n - 1); if (e.key === 'ArrowRight') go(n + 1); }, true);
 })();
 </script>
 <script>
