@@ -79,7 +79,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797073439';
+const PAGE_VER = '1797106567';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -239,5 +239,33 @@ document.getElementById('modal').addEventListener('click', e => {
   if (e.target.classList.contains('next')) showPhoto(curN + 1);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('modal').classList.remove('open'); });
+</script>
+<script>
+// 検索欄に 🎤 ボタンをつける（話した言葉で検索）。ブラウザが音声認識に対応していないときはボタンを出さない（キーボードの🎤は使えます）
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || !window.isSecureContext) return;
+  document.querySelectorAll('input[type=search]').forEach(input => {
+    const wrap = document.createElement('span'); wrap.style.cssText = 'position:relative;display:inline-block;flex:1;min-width:0';
+    if (getComputedStyle(input).width === '100%' || input.parentElement.classList.contains('sbox')) wrap.style.display = 'block';
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    input.style.paddingRight = '44px'; input.style.width = '100%';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = '🎤'; b.title = '話して検索';
+    b.style.cssText = 'position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:20px;padding:4px 8px;cursor:pointer;line-height:1';
+    wrap.appendChild(b);
+    let rec = null; const ph = input.placeholder;
+    const end = () => { rec = null; b.textContent = '🎤'; b.style.background = 'none'; input.placeholder = ph; };
+    b.addEventListener('click', () => {
+      if (rec) { rec.stop(); return; }
+      try { rec = new SR(); } catch (e) { return; }
+      rec.lang = 'ja-JP'; rec.interimResults = true;
+      let text = '';
+      rec.onresult = e => { text = Array.from(e.results).map(r => r[0].transcript).join('').replace(/[。、]/g, ' ').trim(); input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+      rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('マイクが使えません。キーボードの🎤（マイク）で話してください。'); };
+      rec.onend = () => { end(); if (text && input.form) input.form.submit(); };   // Macの一覧などは、そのまま検索
+      try { rec.start(); b.textContent = '⏹'; b.style.background = '#fde2e2'; input.placeholder = '🎙 どうぞ話してください…'; } catch (e) { end(); }
+    });
+  });
+})();
 </script>
 </body></html>
