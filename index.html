@@ -75,7 +75,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-9</p>
+  <p class="note" style="text-align:center">版 12/12-10</p>
 </main>
 
 <!-- 車両 -->
@@ -157,6 +157,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 <div class="bar"><button type="button" id="btnCancel">やめる</button><button type="button" class="primary" id="btnSave">保存</button></div>
 </main>
 
+<script src="partnames.js"></script>
 <script>
 // Macの出品管理表（http://〜:8000/mobile/）から開いたときは「Mac直送」。GitHub（https）から開いたときは今まで通り
 const DIRECT = location.protocol === 'http:';
@@ -170,7 +171,6 @@ if (DIRECT) {
 const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
 const FIELDS = ['item_type','chassis_no','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
-  part_name: ['オルタネーター ダイナモ','セルモーター スターター','エアコンコンプレッサー','ラジエーター','ヘッドライト 右','ヘッドライト 左','テールランプ 右','テールランプ 左','ドアミラー 右','ドアミラー 左'],
   maker: ['トヨタ','ホンダ','日産','ダイハツ','スズキ','マツダ','三菱','スバル','いすゞ','日野','レクサス'],
   condition: ['新品・未使用','未使用に近い','目立った傷や汚れなし','やや傷や汚れあり','傷や汚れあり','全体的に状態が悪い'],
   shipping_size: ['60サイズ','80サイズ','100サイズ','120サイズ','140サイズ','160サイズ','180サイズ','200サイズ'],
@@ -218,7 +218,9 @@ document.querySelectorAll('[data-combo]').forEach(input => {
   const menu = document.createElement('ul'); menu.className = 'combo-menu'; wrap.append(btn, menu);
   const open = async (filter) => {
     const q = filter ? input.value.trim().toLowerCase() : '';
-    const list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q));
+    let list = (await candidates(input.name)).filter(v => !q || v.toLowerCase().includes(q) || (window.partNorm && partNorm(v).includes(partNorm(q))));
+    // 部品名は、標準の部品名（頭の文字・言い換えで探す）も出す
+    if (input.name === 'part_name' && window.partSuggest) list = [...new Set([...list, ...partSuggest(q)])];
     menu.innerHTML = list.length ? '' : '<li class="empty">候補なし（そのまま入力でOK）</li>';
     list.forEach(v => { const li = document.createElement('li'); li.textContent = v;
       li.addEventListener('pointerdown', e => { e.preventDefault(); input.value = v; wrap.classList.remove('open'); input.dispatchEvent(new Event('change')); }); menu.appendChild(li); });
