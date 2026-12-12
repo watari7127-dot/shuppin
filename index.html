@@ -30,10 +30,20 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .row{display:flex;gap:8px}.row>*{flex:1}
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px}.bar button{flex:1;padding:14px}
 .hidden{display:none}.note{font-size:13px;color:#666}.sent{color:#1b6e2a;font-size:12px}
+.netbar{position:sticky;top:calc(env(safe-area-inset-top) + 48px);z-index:4;background:#fff4e0;border-bottom:2px solid #f0a020;padding:10px 14px;font-size:14px}.netbar b{color:#a05a00}.netbar ol{margin:6px 0 0;padding-left:20px;line-height:1.7}.netbar.ok{background:#e6f6e8;border-color:#2e9a42}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;font-size:14px}
 </style></head>
 <body>
 <header><h1 id="htitle">出品入力</h1><button id="btnBack" class="hidden">一覧へ</button></header>
+<div id="netBar" class="netbar hidden">
+  <b>🟡 Macとつながっていません</b>（<span id="netWait">0</span>件はiPhoneに保存してあります）<br>
+  入力・保存はこのまま続けられます。<b>このアプリは閉じずに</b>おいてください。つながると自動でMacに送ります。
+  <details><summary>つなぎ直し方</summary><ol>
+    <li>iPhone：「設定」→「インターネット共有」→「ほかの人の接続を許可」をオン</li>
+    <li>Mac：画面右上のWi‑Fiマーク →「自分のiPhoneの名前」を選ぶ</li>
+    <li>Mac：出品管理表の黒い窓を閉じていたら、デスクトップの「出品管理表を起動」をダブルクリック</li>
+  </ol></details>
+</div>
 
 <!-- 一覧 -->
 <main id="vList">
@@ -62,7 +72,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <input type="file" id="candFile" accept=".json,application/json">
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/12-3</p>
+  <p class="note" style="text-align:center">版 12/12-4</p>
 </main>
 
 <!-- 車両 -->
@@ -315,7 +325,7 @@ $('#f').elements.item_type.addEventListener('change', e => { const no = e.target
   if (no) $('#itemVehicle').value = ''; $('#itemVehicle').disabled = no; applyItemVehicle(); });
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
-  $('#cntNew').textContent = $('#cntWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => DIRECT && !v.sent).length;
+  $('#cntNew').textContent = $('#cntWait').textContent = $('#netWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => DIRECT && !v.sent).length;
   const box = $('#list'); box.innerHTML = items.length ? '' : '<p class="note">まだ入力がありません。</p>';
   for (const it of items) {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
@@ -402,7 +412,14 @@ async function macFetch(path, opt = {}) {
   if (!r.ok || !j || !j.ok) throw Object.assign(new Error((j && j.error) || ('Macの返事がおかしいです（' + r.status + '）')), { stop: r.status === 400 });
   return j;
 }
-const setStatus = (ok, msg) => { const el = $('#macStatus'); el.textContent = msg; el.style.color = ok ? '#1b6e2a' : '#b26a00'; };
+let wasOffline = false, offlineSince = 0, timer = null;
+const setStatus = (ok, msg) => { const el = $('#macStatus'); el.textContent = msg; el.style.color = ok ? '#1b6e2a' : '#b26a00';
+  $('#netBar').classList.toggle('hidden', ok);
+  if (!ok && !wasOffline) { wasOffline = true; offlineSince = Date.now(); }
+  if (ok && wasOffline) { wasOffline = false; toast('🟢 Macにつながりました'); }
+  // 切れている間は10秒ごと、つながっている間は20秒ごとに確認
+  clearInterval(timer); timer = setInterval(syncNow, ok ? 20000 : 10000);
+};
 let syncing = false, syncAgain = false, gotCands = false;
 async function syncNow(manual) {
   if (!DIRECT) return;
@@ -462,7 +479,7 @@ $('#candFile').onchange = async e => {
 (async () => { macCands = (await kvGet('macCands')) || {}; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if (DIRECT) {
   $('#directCard').classList.remove('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
-  syncNow(); setInterval(syncNow, 20000);
+  syncNow();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   window.addEventListener('online', () => syncNow());
 } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
