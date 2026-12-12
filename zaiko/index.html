@@ -46,6 +46,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{te
 .tel{display:inline-block;margin:10px 0 0;padding:12px 20px;background:#1a9b3c;color:#fff;border-radius:10px;text-decoration:none;font-size:17px;font-weight:bold}
 .tel small{font-weight:normal;font-size:13px}
 header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;margin-top:2px}
+.carph{display:flex;gap:6px;overflow-x:auto;width:100%}.carph img{height:90px;border-radius:6px;cursor:pointer;flex:none}
 .fav{background:#f5a700;color:#fff;font-size:11px;padding:1px 6px;border-radius:8px;margin-right:4px}
 </style></head>
 <body>
@@ -78,7 +79,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797071689';
+const PAGE_VER = '1797072037';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -122,6 +123,7 @@ function render() {
   const bar = document.getElementById('carbar'), car = (v === 'cars' || v === 'sale') && cars.find(c => c.key === carSel);
   bar.hidden = !car;
   if (car) bar.innerHTML = `<button id="carBack">← ${car.kind === '販売車両' ? '中古車' : '部品取り車'}の一覧へ</button><span>🚗 <b>${esc(carName(car))}</b>${car.color_code ? '　カラー ' + esc(car.color_code) : ''}${car.mileage ? '　走行 ' + esc(car.mileage) : ''}${car.kind === '販売車両' ? '' : '　から外した部品'}</span>`;
+  if (car && car.photos && car.photos.length) bar.innerHTML += `<div class="carph">${car.photos.map((p, n) => `<img src="${esc(p)}" data-carph="${n}" alt="">`).join('')}</div>`;  // 車まるごとの写真
   if ((v === 'cars' || v === 'sale') && !car) {  // 販売車両・部品取り車の一覧
     const cl = v === 'sale' ? sale : donors;
     document.getElementById('count').textContent = `${cl.length}台`;
@@ -191,7 +193,9 @@ document.getElementById('tSale').addEventListener('click', () => go('sale'));
 const goCar = key => { const c = cars.find(x => x.key === key); if (c) go(kindView(c), key); };
 document.getElementById('tAll').addEventListener('click', () => go('all'));
 document.getElementById('more').addEventListener('click', () => go('all'));
-document.getElementById('carbar').addEventListener('click', e => { if (e.target.id === 'carBack') { const c = cars.find(x => x.key === carSel); go(c ? kindView(c) : 'cars'); } });
+// 車の写真を大きく見る
+const openCar = (c, n = 0) => { open({title: carName(c), photos: c.photos || [], price: c.price, noPrice: c.kind !== '販売車両', links: [], maker: c.maker, car_name: c.car_name, model_code: c.model_code, car_year: c.car_year, grade: c.grade, color_code: c.color_code, engine_code: c.engine_code, mileage: c.mileage, reserved: c.reserved}); showPhoto(n); };
+document.getElementById('carbar').addEventListener('click', e => { if (e.target.dataset.carph !== undefined) { const c = cars.find(x => x.key === carSel); if (c) openCar(c, +e.target.dataset.carph); return; } if (e.target.id === 'carBack') { const c = cars.find(x => x.key === carSel); go(c ? kindView(c) : 'cars'); } });
 document.getElementById('maker').addEventListener('change', () => { render(); });
 document.getElementById('itype').addEventListener('change', () => { render(); });
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; if (c.dataset.car) goCar(c.dataset.car); else open(items[+c.dataset.i]); });
@@ -199,7 +203,7 @@ function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
   document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 10px 0">${esc(i.title)}</h2>
     ${i.photos.length ? `<div class="pwrap"><img class="main" src="${esc(i.photos[0])}" alt="">${i.photos.length > 1 ? `<button class="nav prev" aria-label="前の写真">‹</button><button class="nav next" aria-label="次の写真">›</button><span class="pn">1 / ${i.photos.length}</span>` : ''}</div><div class="thumbs">${i.photos.map((p, n) => `<img src="${esc(p)}" class="${n ? '' : 'on'}" alt="">`).join('')}</div>` : ''}
-    <div class="price">${yen(i.price)}</div>
+    ${i.noPrice ? '' : `<div class="price">${yen(i.price)}</div>`}
     ${i.reserved ? `<div style="margin-top:6px;color:#c0392b;font-weight:bold">${i.item_type === '車両' ? 'この車は商談中です（商談がまとまらなかった場合はご案内できます）' : 'この商品は予約済みです（キャンセルが出た場合はご案内できます）'}</div>` : ''}
     ${itemNote ? `<div style="margin-top:10px;font-size:16px;font-weight:bold;color:#1a6b2f">${esc(itemNote)}</div>` : ''}
     ${telBtn(i.no)}
