@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-19</p>
+  <p class="note" style="text-align:center">版 12/13-20</p>
 </main>
 
 <!-- 車両 -->
@@ -575,7 +575,7 @@ function voiceApply() {
   const f = $('#f'), hasVeh = !!$('#itemVehicle').value, done = [];
   voiceUndo = {}; FIELDS.forEach(k => voiceUndo[k] = f.elements[k].value);
   // 欄を押してから話したときは、その欄に入れる
-  const tg = voiceTarget && voiceTarget.form === f ? voiceTarget : null, one = tg && voiceToField(tg, text, voiceParse, VOICE_KEYS);
+  const tg = voiceTargetFor(f), one = tg && voiceToField(tg, text, voiceParse, VOICE_KEYS);
   if (one) { if (!(tg.name in voiceUndo)) voiceUndo[tg.name] = tg.value;
     tg.value = tg.name === 'description' && tg.value && !tg.value.includes(one) ? tg.value + '\n' + one : one;
     tg.dispatchEvent(new Event('input', { bubbles: true })); tg.dispatchEvent(new Event('change', { bubbles: true })); showTax();
@@ -672,7 +672,9 @@ function voiceParseVeh(text) {
   let x;
   if (!out.car_year && (x = lead.match(/(平成|令和)\s*([0-9一二三四五六七八九十]+)\s*年|((19|20)[0-9]{2})\s*年/))) { if (x[3]) out.car_year = x[3] + '年'; else { const y = jnum(x[2]) + (x[1] === '平成' ? 1988 : 2018); out.car_year = y + '年'; } lead = lead.replace(x[0], ' '); }
   if (!out.mileage && (x = lead.match(new RegExp('(' + NUM + ')\\s*(キロ|km)')))) { out.mileage = String(jnum(x[1])); lead = lead.replace(x[0], ' '); }
-  const w = lead.replace(/\s+/g, ' ').trim(); if (w && !out.car_name && w.length <= 20) out.car_name = w;
+  const w = lead.replace(/\s+/g, ' ').trim(); const [cw, cr] = codeTake(w);
+  if (w && cw && !cr.trim() && /[0-9]/.test(cw)) { if (!out.chassis_no && /-[0-9]{4,}$/.test(cw)) out.chassis_no = cw; else if (!out.model_code) out.model_code = cw; }   // 英数字だけなら車名ではない
+  else if (w && !out.car_name && w.length <= 20) out.car_name = w;
   for (const k of ['car_name', 'grade', 'maker']) if (out[k]) out[k] = canon(k, out[k]);
   if (out.maker) { const f = findMaker(out.maker); if (f) out.maker = f[0]; }
   return out;
@@ -682,7 +684,7 @@ let vvUndo = null;
 const vvEl = k => k === 'chassis_no' || k === 'memo' ? $('#vf').elements[k] : vEl(k);
 function vVoiceApply() {
   const text = $('#vVoiceText').value.trim(); if (!text) { toast('先に話すか、言葉を入れてください'); return; }
-  const tg = voiceTarget && voiceTarget.form && voiceTarget.form.id === 'vf' ? voiceTarget : null, one = tg && voiceToField(tg, text, voiceParseVeh, VKEYS);
+  const tg = voiceTargetFor($('#vf')), one = tg && voiceToField(tg, text, voiceParseVeh, VKEYS);
   if (one) { vvUndo = {}; for (const k of Object.keys(VV_LABEL)) vvUndo[k] = vvEl(k).value; if (!(tg.name in vvUndo)) vvUndo[tg.name] = tg.value;
     tg.value = one; tg.dispatchEvent(new Event('input', { bubbles: true })); tg.dispatchEvent(new Event('change', { bubbles: true }));
     $('#vVoiceNote').textContent = `✅「${fldName(tg)}」に入れました：${one}　（違うときは「元に戻す」か、手で直してください）`;
@@ -720,12 +722,15 @@ function micButton(btn, area, note, apply) {
 micButton($('#btnVVoice'), $('#vVoiceText'), $('#vVoiceNote'), vVoiceApply);
 // ---- 押した欄に入れる：欄を押してから「話して入力」の枠で話したら、見出しを言っていなければ、その欄に入れる ----
 let lastFld = null, voiceTarget = null;
+// 「各欄に入れる」を押したとき、どの欄に入れるか（最後に押した欄。見つからなければ null → 各欄に分ける）
+function voiceTargetFor(form) { const c = voiceTarget || (lastFld && lastFld.el);
+  return c && okFld(c) && c.form === form && c.offsetParent !== null ? c : null; }
 const okFld = el => el && el.name && el.form && ['f', 'vf'].includes(el.form.id) && !['file', 'checkbox', 'radio', 'hidden'].includes(el.type) && el.tagName !== 'SELECT' && !el.readOnly && !el.disabled;
 const fldName = el => V_LABEL[el.name] || VV_LABEL[el.name] || ((el.closest('div') && el.closest('div').querySelector('label')) ? el.closest('div').querySelector('label').childNodes[0].textContent.trim() : 'えらんだ欄');
 document.addEventListener('focusin', e => { const el = e.target;
   if (el.id === 'voiceText' || el.id === 'vVoiceText') {
     const note = el.id === 'voiceText' ? $('#voiceNote') : $('#vVoiceNote');
-    voiceTarget = lastFld && okFld(lastFld.el) && lastFld.el.offsetParent !== null && lastFld.el.form === el.form && Date.now() - lastFld.t < 60000 ? lastFld.el : null;
+    voiceTarget = lastFld && okFld(lastFld.el) && lastFld.el.offsetParent !== null && lastFld.el.form === el.form ? lastFld.el : null;
     if (voiceTarget) setTimeout(() => { if (voiceTarget) note.textContent = `👉 話した言葉は「${fldName(voiceTarget)}」の欄に入ります（「型式 ○○」のように欄の名前から話すと、各欄に分けて入れます）`; }, 60);
     return; }
   if (okFld(el)) lastFld = { el, t: Date.now() }; });
@@ -734,6 +739,7 @@ document.addEventListener('focusout', e => { if (lastFld && e.target === lastFld
 function voiceToField(el, text, parse, keys) {
   const n = el.name, t = text.normalize('NFKC').replace(/[。、]+/g, ' ').trim(); if (!t) return null;
   if (new RegExp(keys.map(([, w]) => w).join('|')).test(t)) return null;
+  try { if (Object.values(parse(t)).filter(Boolean).length >= 2) return null; } catch (e) {}   // 「右フロントドア 傷あり 5000円」のように2つ以上の欄に分かれる言葉は、各欄へ
   const k = keys.find(([key]) => key === n); let v = '';
   try { if (k) v = parse(k[1].split('|')[0] + ' ' + t)[n] || ''; if (!v) v = parse(t)[n] || ''; } catch (e) {}
   if (n === 'memo' || n === 'description') v = t;
