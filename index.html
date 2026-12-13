@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-17</p>
+  <p class="note" style="text-align:center">版 12/13-18</p>
 </main>
 
 <!-- 車両 -->
@@ -642,7 +642,7 @@ const LETTERS = [['ダブリュー','W'],['エックス','X'],['エイチ','H'],
 const codeOf = t => { t = t.normalize('NFKC'); for (const [k, v] of LETTERS) t = t.split(k).join(v);
   return t.replace(/ハイフン|ダッシュ|の/g, '-').replace(/[^A-Za-z0-9\-]/g, '').toUpperCase(); };
 // 言葉の頭から、英数字（エム・ケーなどの読みも）の部分だけ取る → [コード, 残り]
-const CODE_WORDS = [...LETTERS, ['ハイフン', '-'], ['ダッシュ', '-'], ['ゼロ', '0']].flatMap(([k, v]) => [...new Set([k, toHira(k), k.replace(/ー/g, '-'), toHira(k).replace(/ー/g, '-')])].map(f => [f, v])).sort((a, b) => b[0].length - a[0].length);
+const CODE_WORDS = [...LETTERS, ['ハイフン', '-'], ['ハイフォン', '-'], ['マイナス', '-'], ['ダッシュ', '-'], ['ゼロ', '0'], ['－', '-'], ['―', '-'], ['‐', '-'], ['‑', '-'], ['–', '-'], ['—', '-'], ['−', '-'], ['〜', '-'], ['～', '-']].flatMap(([k, v]) => [...new Set([k, toHira(k), k.replace(/ー/g, '-'), toHira(k).replace(/ー/g, '-')])].map(f => [f, v])).sort((a, b) => b[0].length - a[0].length);
 const codeTake = seg => { const s0 = seg.normalize('NFKC'); let out = '', i = 0;
   while (i < s0.length) { const c = s0[i];
     if (/[A-Za-z0-9\-]/.test(c)) { out += c; i++; continue; }
@@ -945,8 +945,8 @@ if (DIRECT) {
     if (SOFT.includes(n)) return 'soft'; return ''; };
   const fix = el => { const k = kind(el); if (!k || el.readOnly) return; let v = toHalf(el.value);
     if (k === 'digit') v = v.replace(/\D/g, '');
-    if (k === 'code') { v = v.replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').replace(/[、，,。．.・･]/g, el.name === 'part_numbers' ? ' ' : '').toUpperCase();   // 🎤で入る「、」「。」は消す
-      v = el.name === 'part_numbers' ? v.replace(/ {2,}/g, ' ').trim() : v.replace(/\s+/g, ''); }
+    if (k === 'code') { v = v.replace(/ハイフン|はいふん|ハイフォン|マイナス|まいなす|ダッシュ|だっしゅ|ハイ フン/g, '-').replace(/[－ー―‐‑‒–—−﹣⁃ｰ~〜～]/g, '-').replace(/　/g, ' ').replace(/[、，,。．.・･]/g, el.name === 'part_numbers' ? ' ' : '').toUpperCase();   // 🎤で入る「、」「。」は消す
+      v = el.name === 'part_numbers' ? v.replace(/ {2,}/g, ' ').trim() : v.replace(/\s+/g, '').replace(/-{2,}/g, '-'); }
     if (v !== el.value) { const p = el.selectionStart, d = el.value.length - v.length; el.value = v; try { el.setSelectionRange(p - d, p - d); } catch (e) {} } };
   const setup = el => { const k = kind(el); if (!k || el.dataset.half) return; el.dataset.half = 1;
     el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false;
