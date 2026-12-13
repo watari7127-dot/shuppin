@@ -110,7 +110,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797160594';
+const PAGE_VER = '1797161920';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -310,7 +310,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
 .pinbtn{display:block;width:100%;margin:10px 0;padding:12px;font-size:16px;border-radius:10px;border:2px solid #f5a700;background:#fff;color:#b07400;font-weight:bold;cursor:pointer}.pinbtn.on{background:#f5a700;color:#fff}
 .pinlist{list-style:none;margin:0;padding:0}.pinlist li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
 .pinlist img{width:72px;height:54px;object-fit:cover;border-radius:6px;background:#e9ecf0;flex:none}.pinlist .pt{flex:1;font-size:14px;line-height:1.4}
-.pinlist .pno{font-size:16px;font-weight:bold;color:#1f2a37}.pinlist .px{flex:none;border:1px solid #ddd;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}`;
+.pinlist .pno{font-size:16px;font-weight:bold;color:#1f2a37}.pinlist .px{flex:none;border:1px solid #ddd;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}
+#pinnote{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:10;background:#1f2a37;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;line-height:1.5;box-shadow:0 2px 10px #0005;cursor:pointer}`;
   document.head.appendChild(css);
   const KEY = 'catalog_pins';
   const get = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
@@ -318,6 +319,18 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
   const has = no => get().includes(no);
   const toggle = no => { const a = get(); set(a.includes(no) ? a.filter(x => x !== no) : [...a, no]); };
   const byNo = no => items.find(i => i.no === no);
+  // 売れた（カタログから消えた）・ほかのお客さんの予約が入った商品は、候補から自動で外す（ページを開いた時に1回）
+  let pruned = false;
+  const prune = () => {
+    if (pruned || !items.length) return; pruned = true;   // データが読めていない時は何もしない
+    const a = get(); let sold = 0, rsv = 0;
+    const keep = a.filter(no => { const i = byNo(no); if (!i) { sold++; return false; } if (i.reserved) { rsv++; return false; } return true; });
+    if (keep.length === a.length) return;
+    localStorage.setItem(KEY, JSON.stringify(keep));
+    const msg = [sold && `${sold}件は売れたため`, rsv && `${rsv}件はほかのお客さまの予約が入ったため`].filter(Boolean).join('、');
+    const n = document.createElement('div'); n.id = 'pinnote'; n.textContent = `📌 候補のうち${msg}外しました`;
+    n.onclick = () => n.remove(); document.body.appendChild(n); setTimeout(() => n.remove(), 8000);
+  };
   const bar = () => {
     let b = document.getElementById('pinbar');
     if (!b) { b = document.createElement('div'); b.id = 'pinbar'; b.onclick = showList; document.body.appendChild(b); }
@@ -339,14 +352,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.get
   }
   // 一覧のカードに 📌 ボタン
   const _render = render;
-  render = function () { _render.apply(this, arguments);
-    document.querySelectorAll('#grid .card[data-i]').forEach(c => { const i = items[+c.dataset.i]; if (!i || !i.no || c.querySelector('.pin')) return;
+  render = function () { _render.apply(this, arguments); prune();
+    document.querySelectorAll('#grid .card[data-i]').forEach(c => { const i = items[+c.dataset.i]; if (!i || !i.no || i.reserved || c.querySelector('.pin')) return;
       const p = document.createElement('button'); p.className = 'pin'; p.dataset.pin = i.no; p.setAttribute('aria-label', '候補に入れる'); c.appendChild(p); });
     bar(); };
   document.getElementById('grid').addEventListener('click', e => { const p = e.target.closest('.pin'); if (!p) return; e.stopPropagation(); toggle(p.dataset.pin); }, true);
   // 商品の詳しい画面に「📌 候補に入れる」
   const _open = open;
-  open = function (i) { _open.apply(this, arguments); if (!i || !i.no) return;
+  open = function (i) { _open.apply(this, arguments); if (!i || !i.no || i.reserved) return;   // 予約済みは候補に入れられない
     const b = document.createElement('button'); b.className = 'pinbtn'; b.dataset.pin = i.no;
     const h = document.querySelector('#box h2'); h.insertAdjacentElement('afterend', b); bar(); };
   document.getElementById('modal').addEventListener('click', e => {
