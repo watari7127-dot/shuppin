@@ -1,6 +1,6 @@
 // 電波がなくても開けるように、ページを保存しておく
-const CACHE = 'shuppin-v43';
-const FILES = ['./', './index.html', './manifest.json', './icon.png', './partnames.js'];
+const CACHE = 'shuppin-v44';
+const FILES = ['./', './index.html', './manifest.json', './icon.png', './partnames.js', './clearx.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
