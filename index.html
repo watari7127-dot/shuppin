@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-13</p>
+  <p class="note" style="text-align:center">版 12/13-14</p>
 </main>
 
 <!-- 車両 -->
@@ -911,7 +911,7 @@ if (DIRECT) {
   const setup = el => { const k = kind(el); if (!k || el.dataset.half) return; el.dataset.half = 1;
     el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false;
     if (k === 'digit') el.setAttribute('inputmode', 'numeric');
-    else if (k === 'code') { el.setAttribute('inputmode', 'url'); el.setAttribute('autocapitalize', 'characters'); }   // iPhone：英数キーボードが出る
+    else if (k === 'code') { el.setAttribute('autocapitalize', 'characters'); }   // ふつうのキーボード（英数専用キーボードだと🎤が出ないため。全角で入っても半角に直す）
     el.style.imeMode = 'disabled'; };
   // 部品名・車名・グレード・メーカーは日本語入力のまま（変換しない・ふつうのキーボード）
   document.querySelectorAll('input[name=part_name],input[name=car_name],input[name=grade],input[name=maker]').forEach(el => { el.lang = 'ja'; el.setAttribute('inputmode', 'text'); el.setAttribute('autocapitalize', 'off'); });
