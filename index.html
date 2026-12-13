@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-11</p>
+  <p class="note" style="text-align:center">版 12/13-12</p>
 </main>
 
 <!-- 車両 -->
@@ -233,6 +233,10 @@ function norm(name, v) {
 // 英数字・数字の欄は、キーボードの予測変換（候補）や自動修正を出さない
 document.querySelectorAll([...CODE, 'mileage', 'unit_price', 'weight', 'car_year'].map(n => `input[name="${n}"]`).join(',')).forEach(el => {
   el.setAttribute('autocorrect', 'off'); el.setAttribute('autocomplete', 'off'); el.spellcheck = false; });
+// キーボードの🎤で英数字の欄に話すと「エムケー32エス」のようになる → 欄を離れた時に英字に直す
+document.querySelectorAll(['chassis_no','model_code','color_code','engine_code'].map(n => `input[name="${n}"]`).join(',')).forEach(el =>
+  el.addEventListener('blur', () => { if (!/[ぁ-ゖァ-ヶ]/.test(el.value)) return; const [v, r] = codeTake(el.value.replace(/\s+/g, el.name === 'part_numbers' ? ' ' : ''));
+    if (v && !r.trim()) { el.value = v; el.dispatchEvent(new Event('change')); } }));
 // ---- プルダウン ----
 let macCands = {};
 async function candidates(name) {
@@ -487,6 +491,9 @@ function jnum(s) {   // 「3万5000」「五千」「5,000」→ 数
 const VOICE_KEYS = [   // 言葉の頭につける「見出し」→ どの欄か
   ['part_numbers', '品番|部品番号|純正番号|パーツナンバー|パーツ番号'], ['description', '説明|備考'], ['memo', 'メモ|保管場所|置き場所'], ['shelf', '棚'],
   ['unit_price', '値段|価格|単価|金額|売値'], ['weight', '重さ|重量'], ['mileage', '走行距離|走行'], ['car_year', '年式'], ['part_name', '部品名'],
+  // 車の欄（車両を選んでいないとき）。「型式指定」「エンジン型式」は「型式」より先に書く
+  ['chassis_no', '車台番号|車体番号|シャーシ番号'], ['katashiki_no', '型式指定番号|型式指定'], ['ruibetsu_no', '類別区分番号|類別区分|類別番号'],
+  ['engine_code', 'エンジン型式'], ['model_code', '型式'], ['color_code', 'カラーコード|カラー'], ['grade', 'グレード'], ['car_name', '車名'],
 ];
 const V_COND = [
   [/未使用に近い|ほぼ新品|新品同様|ほぼ未使用/, '未使用に近い'], [/新品|未使用/, '新品・未使用'],
@@ -523,16 +530,19 @@ function voiceParse(text) {
   const lead = rest;
   cuts.forEach((c, n) => {
     let seg = t.slice(c.i + c.w.length, n + 1 < cuts.length ? cuts[n + 1].i : t.length).replace(/^\s*(は|が|:|：)?\s*/, '');
-    let used = '';
+    let used = '', left = null;
     if (c.key === 'description') { out.description = seg.trim(); used = seg; }
     else if (c.key === 'memo') { out.memo = seg.trim(); used = seg; }
     else if (c.key === 'shelf') { const x = seg.match(/^[A-Za-z0-9\-]+(\s*[0-9]+)?(段目?)?/); if (x) { out.memo = '棚' + x[0].replace(/\s+/g, ''); used = x[0]; } }
     else if (c.key === 'part_numbers') { const x = seg.match(/^[A-Za-z0-9\-\s]+/); if (x && /[0-9A-Za-z]/.test(x[0])) { out.part_numbers = x[0].trim(); used = x[0]; } }
+    else if (['chassis_no', 'model_code', 'color_code', 'engine_code'].includes(c.key)) { const [v, r] = codeTake(seg); if (v) out[c.key] = v; left = r; }
+    else if (c.key === 'katashiki_no' || c.key === 'ruibetsu_no') { const x = seg.normalize('NFKC').match(/^[0-9\s]+/); if (x) { out[c.key] = x[0].replace(/\s/g, ''); used = x[0]; } }
+    else if (c.key === 'grade' || c.key === 'car_name') { const x = seg.split(/\s+/)[0]; out[c.key] = canon(c.key, x); used = x; }
     else if (c.key === 'part_name') { const x = seg.split(/\s+/)[0]; out.part_name = (window.partFind && partFind(x)) || x; used = x; }
     else if (c.key === 'car_year') { const x = seg.match(new RegExp('^(平成|令和|昭和)?\\s*(' + NUM + ')\\s*年?')); if (x) { let y = jnum(x[2]); if (x[1] === '平成') y += 1988; else if (x[1] === '令和') y += 2018; else if (x[1] === '昭和') y += 1925; if (y > 1950 && y < 2100) out.car_year = y + '年'; used = x[0]; } }
     else { const x = seg.match(new RegExp('^(' + NUM + ')\\s*(円|キログラム|キロ|kg|km|KM)?')); if (x) { const v = jnum(x[1]);
       if (c.key === 'unit_price') out.unit_price = String(v); else if (c.key === 'mileage') out.mileage = String(v); else if (c.key === 'weight') out.weight = x[1].normalize('NFKC').replace(/[,，]/g, '') + 'kg'; used = x[0]; } }
-    rest += ' ' + seg.slice(used.length);   // 使わなかった言葉は、見出しのない部分に戻す
+    rest += ' ' + (left !== null ? left : seg.slice(used.length));   // 使わなかった言葉は、見出しのない部分に戻す
   });
   // 見出しがなくても分かるもの
   const c = vMatch(V_COND, rest); if (c) out.condition = c.v;
@@ -557,7 +567,7 @@ function voiceParse(text) {
   }
   return out;
 }
-const V_LABEL = { part_name: '部品名', part_numbers: '品番', condition: '状態', operation: '動作確認', unit_price: '単価', shipping_type: '送料', shipping_size: 'サイズ', weight: '重量', description: '説明', memo: 'メモ', maker: 'メーカー', car_year: '年式', mileage: '走行距離' };
+const V_LABEL = { chassis_no: '車台番号', car_name: '車名', model_code: '型式', katashiki_no: '型式指定番号', ruibetsu_no: '類別区分番号', grade: 'グレード', color_code: 'カラー', engine_code: 'エンジン', part_name: '部品名', part_numbers: '品番', condition: '状態', operation: '動作確認', unit_price: '単価', shipping_type: '送料', shipping_size: 'サイズ', weight: '重量', description: '説明', memo: 'メモ', maker: 'メーカー', car_year: '年式', mileage: '走行距離' };
 let voiceUndo = null;
 function voiceApply() {
   const text = $('#voiceText').value.trim();
@@ -570,6 +580,7 @@ function voiceApply() {
     done.push(`${V_LABEL[k]}「${k === 'unit_price' ? Number(v).toLocaleString() + '円' : k === 'mileage' ? Number(v).toLocaleString() + 'km' : v}」`);
   }
   showTax();
+  if (got.chassis_no) $('#itemChassis').dispatchEvent(new Event('change'));   // 同じ車台番号の車両に紐付ける
   $('#voiceNote').textContent = done.length ? '✅ 入れました：' + done.join('・') + '　（違うところは手で直してください）' : '🤔 分かる言葉がありませんでした。もう一度話すか、手で入れてください。';
   $('#btnVoiceUndo').classList.toggle('hidden', !done.length);
   // 「ドア」だけなど、右・左や前・後ろが決まっていないときは、部品名の候補を開いて選んでもらう
@@ -623,9 +634,14 @@ const LETTERS = [['ダブリュー','W'],['エックス','X'],['エイチ','H'],
 const codeOf = t => { t = t.normalize('NFKC'); for (const [k, v] of LETTERS) t = t.split(k).join(v);
   return t.replace(/ハイフン|ダッシュ|の/g, '-').replace(/[^A-Za-z0-9\-]/g, '').toUpperCase(); };
 // 言葉の頭から、英数字（エム・ケーなどの読みも）の部分だけ取る → [コード, 残り]
-const codeTake = seg => { let t = seg.normalize('NFKC'); for (const [k, v] of LETTERS) t = t.split(k).join(v);
-  t = t.replace(/ハイフン|ダッシュ/g, '-'); const m = t.match(/^[\sA-Za-z0-9\-ー－]+/); if (!m) return ['', seg];
-  return [m[0].replace(/[ー－]/g, '-').replace(/\s+/g, '').toUpperCase(), t.slice(m[0].length)]; };
+const CODE_WORDS = [...LETTERS, ['ハイフン', '-'], ['ダッシュ', '-'], ['ゼロ', '0']].flatMap(([k, v]) => [...new Set([k, toHira(k), k.replace(/ー/g, '-'), toHira(k).replace(/ー/g, '-')])].map(f => [f, v])).sort((a, b) => b[0].length - a[0].length);
+const codeTake = seg => { const s0 = seg.normalize('NFKC'); let out = '', i = 0;
+  while (i < s0.length) { const c = s0[i];
+    if (/[A-Za-z0-9\-]/.test(c)) { out += c; i++; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    const m = CODE_WORDS.find(([k]) => s0.startsWith(k, i)); if (m) { out += m[1]; i += m[0].length; continue; }
+    break; }
+  return [out.replace(/^-+|-+$/g, '').toUpperCase(), s0.slice(i)]; };
 const VKEYS = [['chassis_no', '車台番号|車体番号|シャーシ番号'], ['katashiki_no', '型式指定番号|型式指定'], ['ruibetsu_no', '類別区分番号|類別区分|類別番号|類別'],
   ['engine_code', 'エンジン型式|エンジン番号|エンジン'], ['model_code', '型式'], ['color_code', 'カラーコード|カラー番号|カラー|色番号|色'], ['car_year', '年式'], ['mileage', '走行距離|走行'],
   ['grade', 'グレード'], ['car_name', '車名'], ['maker', 'メーカー'], ['memo', 'メモ|入手先']];
