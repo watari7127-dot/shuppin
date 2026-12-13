@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-20</p>
+  <p class="note" style="text-align:center">版 12/13-21</p>
 </main>
 
 <!-- 車両 -->
@@ -952,7 +952,7 @@ if (DIRECT) {
   const fix = el => { const k = kind(el); if (!k || el.readOnly) return; let v = toHalf(el.value);
     if (k === 'digit') v = v.replace(/\D/g, '');
     if (k === 'code') { v = v.replace(/ハイフン|はいふん|ハイフォン|マイナス|まいなす|ダッシュ|だっしゅ|ハイ フン/g, '-').replace(/[－ー―‐‑‒–—−﹣⁃ｰ~〜～]/g, '-').replace(/　/g, ' ').replace(/[、，,。．.・･]/g, el.name === 'part_numbers' ? ' ' : '').toUpperCase();   // 🎤で入る「、」「。」は消す
-      v = el.name === 'part_numbers' ? v.replace(/ {2,}/g, ' ').trim() : v.replace(/\s+/g, '').replace(/-{2,}/g, '-'); }
+      v = v.replace(/\s*-\s*/g, '-'); v = el.name === 'part_numbers' ? v.replace(/ {2,}/g, ' ').trim() : v.replace(/\s+/g, '').replace(/-{2,}/g, '-'); }
     if (v !== el.value) { const p = el.selectionStart, d = el.value.length - v.length; el.value = v; try { el.setSelectionRange(p - d, p - d); } catch (e) {} } };
   const setup = el => { const k = kind(el); if (!k || el.dataset.half) return; el.dataset.half = 1;
     el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false;
@@ -966,6 +966,12 @@ if (DIRECT) {
   document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing && kind(e.target) !== 'code') fix(e.target); });
   document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT' && kind(e.target) !== 'code') setTimeout(() => fix(e.target), 0); });
   document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') fix(e.target); });
+  // 英数字の欄：話し終わって1.5秒たったら、欄にいるままでも空白・記号を詰める（話している途中は書きかえない）
+  const codeT = new WeakMap();
+  document.addEventListener('input', e => { const el = e.target; if (el.tagName !== 'INPUT' || kind(el) !== 'code') return;
+    clearTimeout(codeT.get(el)); codeT.set(el, setTimeout(() => { if (document.activeElement !== el) return;
+      const before = el.value; if (/[ぁ-ゖァ-ヶ]/.test(before)) { const [v, r] = codeTake(before.replace(/\s+/g, el.name === 'part_numbers' ? ' ' : '')); if (v && !r.trim()) el.value = v; }
+      fix(el); if (el.value !== before) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) {} } }, 1500)); });
   // Enter を押したら、保存せずに次の欄（右どなり）へ移る。日本語の変換を確定するときの Enter は、そのまま確定に使う
   let lastComp = 0;
   document.addEventListener('compositionend', () => lastComp = Date.now());
