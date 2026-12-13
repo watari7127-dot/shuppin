@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-14</p>
+  <p class="note" style="text-align:center">版 12/13-15</p>
 </main>
 
 <!-- 車両 -->
@@ -916,8 +916,9 @@ if (DIRECT) {
   // 部品名・車名・グレード・メーカーは日本語入力のまま（変換しない・ふつうのキーボード）
   document.querySelectorAll('input[name=part_name],input[name=car_name],input[name=grade],input[name=maker]').forEach(el => { el.lang = 'ja'; el.setAttribute('inputmode', 'text'); el.setAttribute('autocapitalize', 'off'); });
   document.querySelectorAll('input').forEach(setup);
-  document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing) fix(e.target); });
-  document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT') setTimeout(() => fix(e.target), 0); });
+  // 英数字の欄は、入力中は書きかえない（キーボードの🎤で話している途中に書きかえると、話した文字が消えてしまうため）。欄を離れた時に直す
+  document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && !e.isComposing && kind(e.target) !== 'code') fix(e.target); });
+  document.addEventListener('compositionend', e => { if (e.target.tagName === 'INPUT' && kind(e.target) !== 'code') setTimeout(() => fix(e.target), 0); });
   document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') fix(e.target); });
   // Enter を押したら、保存せずに次の欄（右どなり）へ移る。日本語の変換を確定するときの Enter は、そのまま確定に使う
   let lastComp = 0;
