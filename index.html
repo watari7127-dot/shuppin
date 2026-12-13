@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-16</p>
+  <p class="note" style="text-align:center">版 12/13-17</p>
 </main>
 
 <!-- 車両 -->
@@ -646,7 +646,7 @@ const CODE_WORDS = [...LETTERS, ['ハイフン', '-'], ['ダッシュ', '-'], ['
 const codeTake = seg => { const s0 = seg.normalize('NFKC'); let out = '', i = 0;
   while (i < s0.length) { const c = s0[i];
     if (/[A-Za-z0-9\-]/.test(c)) { out += c; i++; continue; }
-    if (/\s/.test(c)) { i++; continue; }
+    if (/[\s、，,。．.・･]/.test(c)) { i++; continue; }
     const m = CODE_WORDS.find(([k]) => s0.startsWith(k, i)); if (m) { out += m[1]; i += m[0].length; continue; }
     break; }
   return [out.replace(/^-+|-+$/g, '').toUpperCase(), s0.slice(i)]; };
@@ -945,7 +945,8 @@ if (DIRECT) {
     if (SOFT.includes(n)) return 'soft'; return ''; };
   const fix = el => { const k = kind(el); if (!k || el.readOnly) return; let v = toHalf(el.value);
     if (k === 'digit') v = v.replace(/\D/g, '');
-    if (k === 'code') v = v.replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').toUpperCase();
+    if (k === 'code') { v = v.replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').replace(/[、，,。．.・･]/g, el.name === 'part_numbers' ? ' ' : '').toUpperCase();   // 🎤で入る「、」「。」は消す
+      v = el.name === 'part_numbers' ? v.replace(/ {2,}/g, ' ').trim() : v.replace(/\s+/g, ''); }
     if (v !== el.value) { const p = el.selectionStart, d = el.value.length - v.length; el.value = v; try { el.setSelectionRange(p - d, p - d); } catch (e) {} } };
   const setup = el => { const k = kind(el); if (!k || el.dataset.half) return; el.dataset.half = 1;
     el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false;
