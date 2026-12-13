@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-18</p>
+  <p class="note" style="text-align:center">版 12/13-19</p>
 </main>
 
 <!-- 車両 -->
@@ -968,10 +968,14 @@ if (DIRECT) {
     const el = e.target;
     if (e.key !== 'Enter' || el.tagName !== 'INPUT' || !el.form || ['submit','button','checkbox','radio','file'].includes(el.type)) return;
     if (e.isComposing || e.keyCode === 229 || Date.now() - lastComp < 80) return;   // 変換中・確定直後
-    e.preventDefault(); fix(el);
-    const all = [...el.form.querySelectorAll('input, select, textarea')].filter(canFocus);
-    const next = all[all.indexOf(el) + 1];
-    if (next) { next.focus(); if (next.select && next.tagName === 'INPUT') next.select(); } else el.blur();
+    e.preventDefault();
+    // キーボードの🎤で話した直後に「次へ」を押すと、話した文字があとから入ってくる。
+    // すぐ次の欄に移ると、その文字が次の欄（車台番号→メーカーなど）に入ってしまうので、少し待ってから移る
+    if (el.dataset.nextWait) return; el.dataset.nextWait = '1';
+    setTimeout(() => { delete el.dataset.nextWait; if (document.activeElement !== el) return; fix(el);
+      const all = [...el.form.querySelectorAll('input, select, textarea')].filter(canFocus);
+      const next = all[all.indexOf(el) + 1];
+      if (next) { next.focus(); if (next.select && next.tagName === 'INPUT' && !next.value) next.select(); } else el.blur(); }, 1200);
   });
   document.querySelectorAll('form input').forEach(el => el.setAttribute('enterkeyhint', 'next'));
 })();
