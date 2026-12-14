@@ -81,7 +81,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/13-21</p>
+  <p class="note" style="text-align:center">版 12/14-1</p>
 </main>
 
 <!-- 車両 -->
@@ -295,6 +295,7 @@ function drawRefs() {
   const box = $('#refs'); box.innerHTML = '';
   refs.forEach((b, i) => { const d = document.createElement('div'); const im = document.createElement('img'); im.src = URL.createObjectURL(b);
     const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { refs.splice(i, 1); drawRefs(); };
+    im.onclick = () => viewPhotos(refs, i, true);   // 押すと大きく表示（文字を長押しでコピー）
     d.append(im, x); box.appendChild(d); });
 }
 async function addRefs(files) { for (const f of files) refs.push(await shrink(f, 2000)); drawRefs(); }
@@ -334,6 +335,7 @@ function drawVRefs() {
   const box = $('#vrefs'); box.innerHTML = '';
   vrefs.forEach((b, i) => { const d = document.createElement('div'); const im = document.createElement('img'); im.src = URL.createObjectURL(b);
     const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { vrefs.splice(i, 1); drawVRefs(); };
+    im.onclick = () => viewPhotos(vrefs, i, true);   // 押すと大きく表示（文字を長押しでコピー）
     d.append(im, x); box.appendChild(d); });
 }
 function openVehicle(v) {
@@ -441,17 +443,20 @@ async function renderList() {
   }
 }
 // 写真を大きく見る（← → か、左右にスワイプでめくる。どこかを押すと閉じる）
-function viewPhotos(blobs, start = 0) {
+function viewPhotos(blobs, start = 0, ocr = false) {
   const urls = blobs.map(b => URL.createObjectURL(b)); let cur = start, x0 = null;
   const v = document.createElement('div'); v.className = 'viewer';
   v.innerHTML = '<img><button class="vb" style="left:0">‹</button><button class="vb" style="right:0">›</button><div class="vt"></div><button class="vx">✕ 閉じる</button>';
+  if (ocr) v.insertAdjacentHTML('beforeend', '<div class="vt" style="top:12px;bottom:auto">文字を<b>長押し</b>すると選んでコピーできます</div>');
   const img = v.querySelector('img'), [bl, br] = v.querySelectorAll('.vb');
   const go = i => { cur = (i + urls.length) % urls.length; img.src = urls[cur]; v.querySelector('.vt').textContent = urls.length > 1 ? `${cur + 1} / ${urls.length}（左右にスワイプでめくる）` : ''; };
   if (urls.length < 2) bl.style.display = br.style.display = 'none';
   bl.onclick = e => { e.stopPropagation(); go(cur - 1); }; br.onclick = e => { e.stopPropagation(); go(cur + 1); };
-  v.addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive: true });
-  v.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { v.dataset.swiped = '1'; go(cur + (dx < 0 ? 1 : -1)); } });
-  v.onclick = () => { if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); urls.forEach(URL.revokeObjectURL); };
+  let t0 = 0;
+  v.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; t0 = Date.now(); }, { passive: true });
+  v.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Date.now() - t0 > 450) return;   /* 長押し（文字選び）はめくらない */ if (Math.abs(dx) > 40) { v.dataset.swiped = '1'; go(cur + (dx < 0 ? 1 : -1)); } });
+  v.onclick = e => { if (e.target === img) return;   // 写真の上は閉じない（文字を長押しで選べるように）
+    if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); urls.forEach(URL.revokeObjectURL); };
   document.body.appendChild(v); go(start);
 }
 function openEdit(it) {
