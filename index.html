@@ -19,6 +19,7 @@ button.primary{background:#0b63c5;color:#fff;border-color:#0b63c5}button.danger{
 .card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0001}
 .item{display:flex;gap:10px;align-items:center}.item img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#eee}
 .item .t{flex:1;font-size:14px}.item small{color:#777}
+.item .del{flex:none;width:48px;height:48px;border:1px solid #e3b3b3;border-radius:10px;background:#fff5f5;color:#b00020;font-size:20px;padding:0}
 label{display:block;font-size:13px;color:#555;margin:10px 0 4px}
 input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff}
 .combo{position:relative}.combo input{padding-right:38px}
@@ -81,7 +82,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/14-2</p>
+  <p class="note" style="text-align:center">版 12/14-3</p>
 </main>
 
 <!-- 車両 -->
@@ -439,7 +440,14 @@ async function renderList() {
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
     if (it.photos.length) im.onclick = e => { e.stopPropagation(); viewPhotos(it.photos); };   // 写真を押すと、その商品の写真を全部見られる
-    el.append(im, t); el.onclick = () => openEdit(it); box.appendChild(el);
+    // 🗑 一覧から消す（押しまちがい防止に確認あり）
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '🗑'; del.setAttribute('aria-label', '消す');
+    del.onclick = async e => { e.stopPropagation();
+      const name = t.querySelector('b').textContent;
+      const msg = it.sent ? `「${name}」をスマホの一覧から消しますか？\n（Macに送信済みです。Macの出品管理表からは消えません）`
+                          : `「${name}」を消しますか？\n（まだMacに送っていません。消すと元に戻せません）`;
+      if (!confirm(msg)) return; await delItem(it.uid); toast('消しました'); renderList(); };
+    el.append(im, t, del); el.onclick = () => openEdit(it); box.appendChild(el);
   }
 }
 // 写真を大きく見る（← → か、左右にスワイプでめくる。どこかを押すと閉じる）
