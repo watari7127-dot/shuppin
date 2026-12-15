@@ -91,7 +91,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-11</p>
+  <p class="note" style="text-align:center">版 12/15-13</p>
 </main>
 
 <!-- 送った記録 -->
@@ -481,8 +481,11 @@ async function renderList() {
   }
 }
 // 写真を大きく見る（← → か、左右にスワイプでめくる。どこかを押すと閉じる）
+const viewUrls = new WeakMap();
+function viewUrl(b) { if (typeof b === 'string') return b; let u = viewUrls.get(b); if (!u) { u = URL.createObjectURL(b); viewUrls.set(b, u); } return u; }
 function viewPhotos(blobs, start = 0, ocr = false) {
-  const urls = blobs.map(b => URL.createObjectURL(b)); let cur = start, x0 = null;
+  // 同じ写真のアドレスは使い回して消さない（iPhoneで2回目に開くと「？」になることがあるため）
+  const urls = blobs.map(viewUrl); let cur = start, x0 = null;
   const v = document.createElement('div'); v.className = 'viewer';
   v.innerHTML = '<img><button class="vb" style="left:0">‹</button><button class="vb" style="right:0">›</button><div class="vt"></div><button class="vx">✕ 閉じる</button>';
   if (ocr) {
@@ -492,6 +495,8 @@ function viewPhotos(blobs, start = 0, ocr = false) {
       if (z) setTimeout(() => { v.scrollLeft = (v.scrollWidth - v.clientWidth) / 2; }, 50); };
   }
   const img = v.querySelector('img'), [bl, br] = v.querySelectorAll('.vb');
+  img.onerror = () => { const b = blobs[cur]; if (!(b instanceof Blob) || img.dataset.retry === String(cur)) return; img.dataset.retry = String(cur);   // 読めなかったら、別の方法で写真を出し直す
+    new Response(b).blob().then(blobToUrl).then(u => { if (u) { urls[cur] = u; img.src = u; } }).catch(() => {}); };
   const go = i => { cur = (i + urls.length) % urls.length; img.src = urls[cur]; v.querySelector('.vt').textContent = urls.length > 1 ? `${cur + 1} / ${urls.length}（左右にスワイプでめくる）` : ''; };
   if (urls.length < 2) bl.style.display = br.style.display = 'none';
   bl.onclick = e => { e.stopPropagation(); go(cur - 1); }; br.onclick = e => { e.stopPropagation(); go(cur + 1); };
@@ -499,7 +504,7 @@ function viewPhotos(blobs, start = 0, ocr = false) {
   v.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; t0 = Date.now(); }, { passive: true });
   v.addEventListener('touchend', e => { if (x0 === null || v.classList.contains('zoom')) { x0 = null; return; } const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Date.now() - t0 > 450) return;   /* 長押し（文字選び）はめくらない */ if (Math.abs(dx) > 40) { v.dataset.swiped = '1'; go(cur + (dx < 0 ? 1 : -1)); } });
   v.onclick = e => { if (e.target === img || (v.classList.contains('zoom') && !e.target.classList.contains('vx'))) return;   // 写真の上は閉じない（文字を長押しで選べるように）
-    if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); urls.forEach(URL.revokeObjectURL); };
+    if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); };
   document.body.appendChild(v); go(start);
 }
 function openEdit(it) {
