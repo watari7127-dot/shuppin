@@ -91,7 +91,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-9</p>
+  <p class="note" style="text-align:center">版 12/15-11</p>
 </main>
 
 <!-- 送った記録 -->
@@ -465,7 +465,7 @@ async function renderList() {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
     const im = document.createElement('img'); if (it.photos[0]) thumbSrc(im, it.photos[0]);
     const t = document.createElement('div'); t.className = 't';
-    t.innerHTML = `<b></b><br><small></small> ${it.sent ? `<span class="sent">✓Macに送信済み${it.sku ? ' ' + it.sku : ''}</span>` : ''}`;
+    t.innerHTML = `<b></b><br><small></small> ${it.sent ? `<span class="sent">${it.sku ? '✓Macに入りました ' + it.sku : DIRECT ? '✓Macに送信済み' : '📤AirDropで送った（Macで取り込むと入ります）'}</span>` : ''}`;
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
