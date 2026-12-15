@@ -83,7 +83,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-3</p>
+  <p class="note" style="text-align:center">版 12/15-5</p>
 </main>
 
 <!-- 送った記録 -->
@@ -490,6 +490,10 @@ function viewPhotos(blobs, start = 0, ocr = false) {
   document.body.appendChild(v); go(start);
 }
 function openEdit(it) {
+  if (it && it.sent && it.sku && DIRECT) { openMacItem(it.sku, 'list', it.uid).then(ok => { if (!ok) openLocal(it); }); return; }
+  openLocal(it);
+}
+function openLocal(it) {
   macEditing = null; $('#macPhotos').classList.add('hidden'); $('#macPhotos').innerHTML = '';
   editing = it || null; const f = $('#f'); f.reset();
   show('edit');
@@ -501,7 +505,7 @@ function openEdit(it) {
   refs = it ? [...(it.refs || [])] : []; drawRefs();
   $('#btnDel').classList.toggle('hidden', !it); showTax(); voiceReset(); show('edit');
   $('#sentNote').classList.toggle('hidden', !(it && it.sent));
-  if (it && it.sent) $('#sentNote').textContent = `この商品はMacに送信済みです${it.sku ? '（' + it.sku + '）' : ''}。文字の直しはMacの出品管理表でしてください。写真を足して「保存」すると、足した写真だけMacに追加されます。`;
+  if (it && it.sent) $('#sentNote').textContent = `この商品はMacに送信済みです${it.sku ? '（' + it.sku + '）' : ''}。欄を足したり直したりして「保存」すると、次に送ったときMacにも反映されます（Macで先に直してある欄は、Macの方を残します）。写真も足せます。`;
 }
 $('#btnNew').onclick = () => openEdit(null);
 // 単価 → 消費税10%（1円未満切り捨て）・合計。Macに取り込むときにMacの設定で計算し直します
@@ -785,39 +789,43 @@ function voiceToField(el, text, parse, keys) {
     else v = canon(n, t); }
   return v || null;
 }
-$('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { const fr = macEditing.from; macEditing = null; $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false; if (fr === 'log') openLog(); else openVehicle(editingVeh); return; } show('list'); renderList(); };
+$('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { const fr = macEditing.from; macEditing = null; $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false; if (fr === 'log') openLog(); else if (fr === 'list') { show('list'); renderList(); } else openVehicle(editingVeh); return; } show('list'); renderList(); };
 
 // ---- Macに入っている部品を、iPhoneから直す（Mac直送でつながっているときだけ）----
 let macEditing = null;   // { sku }
 $('#vehPartList').addEventListener('click', e => { const r = e.target.closest('[data-macsku]'); if (r) openMacItem(r.dataset.macsku, 'veh'); });
-async function openMacItem(sku, from) {
-  if (!DIRECT) { toast('Macの部品を直せるのは、Mac直送（Macとつながっている時）だけです'); return; }
+async function openMacItem(sku, from, uid) {
+  if (!DIRECT) { toast('Macの部品を直せるのは、Mac直送（Macとつながっている時）だけです'); return false; }
   let j; try { toast('Macから読み込み中…'); j = await macFetch('sync.php?item=' + encodeURIComponent(sku)); }
-  catch (err) { alert('Macから読み込めませんでした。\nMacとつながっているか確かめてください。\n（' + (err && err.message || err) + '）'); return; }
-  if (!j || !j.ok) { alert((j && j.error) || '読み込めませんでした'); return; }
-  const f = $('#f'); f.reset(); editing = null; macEditing = { sku: j.sku, from };
+  catch (err) { if (from === 'list') { toast('Macにつながらないので、スマホの内容を開きます'); return false; } alert('Macから読み込めませんでした。\nMacとつながっているか確かめてください。\n（' + (err && err.message || err) + '）'); return false; }
+  if (!j || !j.ok) { if (from === 'list') return false; alert((j && j.error) || '読み込めませんでした'); return false; }
+  const f = $('#f'); f.reset(); editing = null; macEditing = { sku: j.sku, from, uid, hasVeh: j.has_vehicle !== false };
   show('edit'); $('#htitle').textContent = 'Macの部品を直す';
   FIELDS.forEach(k => f.elements[k].value = (j.data[k] ?? '') === null ? '' : String(j.data[k] ?? (k === 'item_type' ? '単品' : '')));
   fillVehSelect($('#itemVehicle'), from === 'veh' && editingVeh ? editingVeh.uid : ''); $('#itemVehicle').disabled = true; applyItemVehicle();
   photos = []; drawPhotos(); refs = []; drawRefs();
   const mpb = $('#macPhotos'); mpb.innerHTML = (j.photos || []).map(u => `<div><img src="${u}"></div>`).join(''); mpb.classList.toggle('hidden', !(j.photos || []).length);
   document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.add('hidden'));
+  if (!macEditing.hasVeh) $('#vehFieldsCard').classList.remove('hidden');   // 車両に紐付いていない部品は、車の欄もここで直せる
   $('#btnDel').classList.add('hidden'); showTax(); voiceReset();
   $('#sentNote').classList.remove('hidden');
-  $('#sentNote').textContent = `💻 Macの商品 ${j.sku} を直しています。「保存」を押すと、Macにすぐ反映されます。写真は足すことができます（今ある写真を消すのはMacでしてください）。`;
+  $('#sentNote').textContent = `💻 Macの商品 ${j.sku} を直しています。空いている欄に足したり、直したりできます。「保存」を押すと、Macにすぐ反映されます。写真も足せます（今ある写真を消すのはMacでしてください）。`;
+  return true;
 }
 async function saveMacEdit() {
   await busy;
   const f = $('#f'), data = {};
-  ['item_type','part_name','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'].forEach(k => data[k] = norm(k, f.elements[k].value));
+  ['item_type','part_name','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo', ...(macEditing.hasVeh ? [] : VFIELDS)].forEach(k => data[k] = norm(k, f.elements[k].value));
   const body = { action: 'update_item', sku: macEditing.sku, data, photos: [] };
   for (const b of photos) body.photos.push(await b64(b));
   try { const j = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした'); }
   catch (err) { alert('Macに保存できませんでした。\nMacとつながっているか確かめて、もう一度「保存」を押してください。\n（' + (err && err.message || err) + '）'); return; }
-  toast(`✓ Macの ${macEditing.sku} を直しました`); const fr = macEditing.from; macEditing = null;
+  toast(`✓ Macの ${macEditing.sku} を直しました`); const fr = macEditing.from, uid = macEditing.uid; macEditing = null;
   $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false;
   if (fr === 'log') { macRecent = []; openLog(); return; }
+  if (fr === 'list') { const it = (await allItems()).find(i => i.uid === uid);   // スマホの一覧・記録も直した内容に
+    if (it) await putItem({ ...it, data: { ...it.data, ...data } }); show('list'); renderList(); return; }
   await refreshCands(); openVehicle(vehicles.find(v => editingVeh && v.uid === editingVeh.uid) || editingVeh);
 }
 $('#btnSave').onclick = async () => {
