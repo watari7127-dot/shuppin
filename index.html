@@ -55,11 +55,18 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 
 <!-- 一覧 -->
 <main id="vList">
-  <div class="card" id="airNote" style="border:2px solid #b26a00;background:#fff8e6">
-    <b>📤 この画面は「AirDrop版」です（Macと自動ではつながりません）</b>
-    <p class="note" style="margin:6px 0 0">ここで入れた部品は、Macには自動で届きません。上に「🖥 Mac直送 🟢Macにつながっています」が出る画面だけが、自動でMacと共有されます。</p>
-    <p class="note" style="margin:6px 0 0"><b>Macと自動で共有するには</b><br>① Macで出品管理表を開き、上の「📱iPhone直送」を押す<br>② 出てきたQRコードをiPhoneのカメラで読み、黄色いリンクを押す<br>③ 開いた「Mac直送」を 共有ボタン →「ホーム画面に追加」<br>次からはホーム画面の「Mac直送」で入力してください（iPhoneとMacは同じWi‑Fiかテザリングで）。</p>
-    <p class="note" style="margin:6px 0 0"><b>この画面に入っている部品は</b>、下の「まだ送っていないものをMacに送る」→ AirDrop → Macの「スマホから一括取り込み」で一度Macへ移してください。</p>
+  <div class="card hidden" id="airNote" style="border:2px solid #b26a00;background:#fff8e6"></div>
+  <div class="card" id="relayCard" style="border:2px solid #1b6e2a">
+    <b>☁️ Macへ自動送信</b> <span id="relayStatus" class="note"></span>
+    <div id="relayPair" class="hidden">
+      <p class="note" style="margin:6px 0">はじめの1回だけ、Macの出品管理表の「📱iPhone直送」に出ている<b>「つなぐ番号」</b>（8文字）を入れてください。そのあとは、保存するだけでネット経由でMacに届きます。</p>
+      <input id="relayCode" placeholder="例：ABCD-1234" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase">
+      <button class="big primary" id="btnRelayPair" style="margin-bottom:0">つなぐ</button>
+    </div>
+    <div id="relayOn" class="hidden">
+      <p class="note" style="margin:6px 0 0">保存すると、電波があればネット経由で自動でMacに届きます（Wi‑Fiでも4G/5Gでも）。電波がないときはiPhoneにためておき、戻ったら自動で送ります。Macが閉じていても、次にMacを起動したときに取り込まれます。</p>
+      <button class="big" id="btnRelayNow" style="margin-bottom:0">今すぐ送る</button>
+    </div>
   </div>
   <div class="card" style="border:2px solid #0b63c5">
     <b>🚗 今の車両</b> <small class="note">（ここで選んだ車両の部品として入力されます）</small>
@@ -465,7 +472,7 @@ async function renderList() {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
     const im = document.createElement('img'); if (it.photos[0]) thumbSrc(im, it.photos[0]);
     const t = document.createElement('div'); t.className = 't';
-    t.innerHTML = `<b></b><br><small></small> ${it.sent ? `<span class="sent">${it.sku ? '✓Macに入りました ' + it.sku : DIRECT ? '✓Macに送信済み' : '📤AirDropで送った（Macで取り込むと入ります）'}</span>` : ''}`;
+    t.innerHTML = `<b></b><br><small></small> ${itemBadge(it)}`;
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
@@ -911,7 +918,7 @@ const setStatus = (ok, msg) => { const el = $('#macStatus'); el.textContent = ms
 };
 let syncing = false, syncAgain = false, gotCands = false;
 async function syncNow(manual) {
-  if (!DIRECT) return;
+  if (!DIRECT) return relaySync(manual);
   if (syncing) { syncAgain = true; return; }
   syncing = true; let done = 0;
   try {
@@ -1072,12 +1079,95 @@ $('#candFile').onchange = async e => {
 };
 
 (async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
+// ---- ネット経由でMacへ（Googleの中継を通す。https の「出品入力」からでも、どこの電波でも送れる）----
+const RELAY_URL = '__RELAY_URL__';
+const relayCode = () => localStorage.getItem('relay_code') || '';
+const relayStamp = it => it.saved || it.created || 1;
+const relayPending = it => !it.sent && it.cloud !== relayStamp(it);   // まだ中継へ送っていない（直したあとも含む）
+const relayWaiting = it => !it.sent && it.cloud === relayStamp(it);   // 中継には送った、Macの取り込み待ち
+function itemBadge(it) {
+  if (it.sent && it.sku) return `<span class="sent">✓Macに入りました ${escH(it.sku)}</span>`;
+  if (DIRECT) return it.sent ? '<span class="sent">✓Macに送信済み</span>' : '';
+  if (relayCode()) return relayWaiting(it) ? '<span class="sent" style="color:#0b63c5">☁️送りました（Macの取り込み待ち）</span>' : '<span class="sent" style="color:#b26a00">📱送信待ち（電波があれば自動で送ります）</span>';
+  return it.sent ? '<span class="sent">📤AirDropで送った（Macで取り込むと入ります）</span>' : '';
+}
+async function relayFetch(url, opt) {
+  const r = await fetch(url, { ...(opt || {}), cache: 'no-store', redirect: 'follow' });
+  const j = await r.json(); if (!j || !j.ok) throw Object.assign(new Error((j && j.error) || '中継の返事がおかしいです'), { badCode: j && j.badCode });
+  return j;
+}
+const relayPost = payload => relayFetch(RELAY_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code: relayCode(), payload }) });
+let relayBusy = false, relayAgain = false, relayTimer = null;
+const relaySay = (msg, ok) => { const el = $('#relayStatus'); el.textContent = msg; el.style.color = ok === false ? '#b26a00' : '#1b6e2a'; };
+async function relaySync(manual) {
+  if (DIRECT || !relayCode()) return;
+  if (relayBusy) { relayAgain = true; return; }
+  relayBusy = true; let done = 0;
+  try {
+    if (navigator.onLine === false) throw Object.assign(new Error('offline'), { offline: true });
+    for (const v of vehicles.filter(v => !v.sent)) { await relayPost(await payloadFor([], [v])); v.sent = true; await saveVehicles(); done++; }
+    const items = (await allItems()).filter(relayPending).sort((a, b) => a.created - b.created);
+    for (const it of items) {
+      relaySay(`☁️ 送っています…（残り${items.length - done}件）`);
+      await relayPost(await payloadFor([it]));
+      const cur = await tx('items', 'readonly', s => s.get(it.uid));
+      if (cur && relayStamp(cur) === relayStamp(it)) await putItem({ ...cur, cloud: relayStamp(it), cloudAt: Date.now() });   // 送っている間に直していなければ「送った」
+      vehicles.filter(v => v.uid === it.vehicle_uid).forEach(v => v.sent = true);
+      done++;
+    }
+    if (done) { await saveVehicles(); toast(`☁️ ${done}件をMacへ送りました`); }
+    // Macに入ったか（管理番号）を聞く
+    const wait = (await allItems()).filter(relayWaiting); let gotN = 0;
+    for (let i = 0; i < wait.length; i += 40) {
+      const part = wait.slice(i, i + 40);
+      const j = await relayFetch(RELAY_URL + '?status=1&code=' + encodeURIComponent(relayCode()) + '&uids=' + part.map(x => encodeURIComponent(x.uid)).join(','));
+      for (const it of part) { const r = (j.skus || {})[it.uid]; if (r && r[1] >= (it.cloudAt || 0) - 600000) { const cur = await tx('items', 'readonly', s => s.get(it.uid)); if (cur && relayWaiting(cur)) { await putItem({ ...cur, sent: true, sku: r[0] }); gotN++; } } }
+    }
+    const all = await allItems(), pend = all.filter(relayPending).length + vehicles.filter(v => !v.sent).length, wn = all.filter(relayWaiting).length;
+    relaySay(pend ? `📱 送信待ち ${pend}件` : wn ? `☁️ Macの取り込み待ち ${wn}件（Macの出品管理表が動いていれば1〜2分で入ります）` : '✓ 全部Macに入っています');
+    if (gotN) toast(`✓ ${gotN}件がMacに入りました`);
+    else if (manual && !done && !pend) toast(wn ? 'Macの取り込みを待っています' : '送るものはありません（全部Macに入っています）');
+  } catch (e) {
+    if (e.badCode) { localStorage.removeItem('relay_code'); relayShow(); alert('つなぐ番号が変わったようです。Macの「📱iPhone直送」に出ている番号を、もう一度入れてください。'); }
+    else relaySay('📱 電波がないので、iPhoneにためています。電波が戻ったら自動で送ります', false);
+    if (manual && !e.badCode) toast('今は送れません。電波が戻ったら自動で送ります');
+  } finally {
+    relayBusy = false; renderList();
+    clearTimeout(relayTimer); relayTimer = setTimeout(relaySync, 30000);
+    if (relayAgain) { relayAgain = false; relaySync(); }
+  }
+}
+function relayShow() {
+  const on = !!relayCode();
+  $('#relayPair').classList.toggle('hidden', on); $('#relayOn').classList.toggle('hidden', !on);
+  $('#airdropCard').classList.toggle('hidden', on); $('#candCard').classList.toggle('hidden', on);
+  if (!on) relaySay('（まだつないでいません）', false);
+}
+$('#btnRelayPair').onclick = async () => {
+  const c = $('#relayCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length < 8) { toast('つなぐ番号は8文字です'); return; }
+  try {
+    const r = await fetch(RELAY_URL + '?ping=1&code=' + c, { cache: 'no-store' }).then(r => r.json());
+    if (!r.ok) { alert('つなぐ番号が違います。Macの「📱iPhone直送」に出ている8文字を確かめてください。'); return; }
+  } catch (e) { alert('今は確かめられません。電波のある所でもう一度押してください。'); return; }
+  localStorage.setItem('relay_code', c);
+  // AirDropで「送った」印だけ付いていて、Macに入ったか分からない部品も、もう一度送る（Macでは同じ部品は重ならない）
+  for (const it of (await allItems()).filter(i => !i.sku)) await putItem({ ...it, sent: false });
+  relayShow(); toast('✓ つながりました。Macへ送ります'); relaySync(true);
+};
+$('#btnRelayNow').onclick = () => relaySync(true);
+
 if (DIRECT) {
-  $('#directCard').classList.remove('hidden'); $('#airNote').classList.add('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
+  $('#directCard').classList.remove('hidden'); $('#airNote').classList.add('hidden'); $('#relayCard').classList.add('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
   syncNow();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   window.addEventListener('online', () => syncNow());
-} else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
+} else {
+  relayShow(); relaySync();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) relaySync(); });
+  window.addEventListener('online', () => relaySync());
+}
+if (!DIRECT && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => $('#offline').textContent = '✓ 電波がなくても使えます（ホーム画面に追加して使ってください）').catch(() => {});
 </script>
 <script src="clearx.js"></script>
 <script>
