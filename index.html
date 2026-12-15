@@ -91,7 +91,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-15</p>
+  <p class="note" style="text-align:center">版 12/15-16</p>
 </main>
 
 <!-- 送った記録 -->
@@ -465,7 +465,7 @@ async function renderList() {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
     const im = document.createElement('img'); if (it.photos[0]) thumbSrc(im, it.photos[0]);
     const t = document.createElement('div'); t.className = 't';
-    t.innerHTML = `<b></b><br><small></small> ${it.sent ? `<span class="sent">${it.sku ? '✓Macに入りました ' + it.sku : DIRECT ? '✓Macに送信済み' : '📤AirDropで送った（Macで取り込むと入ります）'}</span>` : ''}`;
+    t.innerHTML = `<b></b><br><small></small> ${it.dup ? '<span class="sent" style="color:#c62828;font-weight:bold">⚠️ Macに入っていません：同じ車台番号で同じ部品名があります。押して部品名を直してください</span>' : it.sent ? `<span class="sent">${it.sku ? '✓Macに入りました ' + it.sku : DIRECT ? '✓Macに送信済み' : '📤AirDropで送った（Macで取り込むと入ります）'}</span>` : ''}`;
     const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : d;
     t.querySelector('b').textContent = (d.item_type === '車両' ? '【車両】' : '') + ([vd.car_name, vd.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）');
     t.querySelector('small').textContent = `写真${it.photos.length}枚` + ((it.refs || []).length ? `・車検証等${it.refs.length}枚` : '') + (d.unit_price ? ` / ${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? ` / ${Number(d.price).toLocaleString()}円` : '')) + (d.memo ? ` / ${d.memo}` : '') + (vh ? ` / 🚗${vh.data.chassis_no || '車台番号まだ'}` : '');
@@ -838,7 +838,8 @@ async function saveMacEdit() {
   for (const b of photos) body.photos.push(await b64(b));
   try { const j = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした'); }
-  catch (err) { alert('Macに保存できませんでした。\nMacとつながっているか確かめて、もう一度「保存」を押してください。\n（' + (err && err.message || err) + '）'); return; }
+  catch (err) { if (/同じ部品名/.test(err && err.message)) { alert('⚠️ 保存していません。\n' + err.message); return; }
+    alert('Macに保存できませんでした。\nMacとつながっているか確かめて、もう一度「保存」を押してください。\n（' + (err && err.message || err) + '）'); return; }
   toast(`✓ Macの ${macEditing.sku} を直しました`); const fr = macEditing.from, uid = macEditing.uid; macEditing = null;
   $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false;
   if (fr === 'log') { macRecent = []; openLog(); return; }
@@ -853,10 +854,22 @@ $('#btnSave').onclick = async () => {
   const vehicle_uid = $('#itemVehicle').value;
   if (vehicle_uid) { VFIELDS.forEach(k => data[k] = ''); data.chassis_no = ''; }   // 車両の情報は車両から受け継ぐ
   if (!photos.length && !refs.length && !data.part_name && !data.car_name && !vehicle_uid) { toast('写真か部品名を入れてください'); return; }
-  const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
+  const dupMsg = await dupPart(vehicle_uid, data.part_name, editing);
+  if (dupMsg) { alert('⚠️ 保存していません。\n' + dupMsg + '\n同じ車台番号で同じ部品名は登録できません。\n部品名を変えてください（右・左、前・後など）。'); return; }
+  const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, dup: '', saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
   try { await putItem(it); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
   toast(DIRECT ? '保存しました。Macに送ります…' : '保存しました'); show('list'); renderList(); syncNow();
 };
+// ---- 同じ車台番号（車両）で同じ部品名は登録できない（iPhoneの部品・Macに入っている部品と比べる）----
+const pkey = s => (s || '').normalize('NFKC').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[\s、。,.・]+/g, '').toUpperCase();
+async function dupPart(vehicle_uid, name, self) {
+  const k = pkey(name); if (!vehicle_uid || !k) return '';
+  const mine = (await allItems()).find(i => (!self || i.uid !== self.uid) && i.vehicle_uid === vehicle_uid && !i.dup && pkey(i.data.part_name) === k);
+  if (mine) return `この車両には「${mine.data.part_name}」がもう入っています${mine.sku ? '（' + mine.sku + '）' : '（iPhoneの一覧）'}。`;
+  if (self && self.sent) return '';   // 送ったものを直すとき：Macの部品との比べはMacがする
+  const v = vehicles.find(v => v.uid === vehicle_uid), mp = ((v && v.macParts) || []).find(p => pkey(p.name) === k);
+  return mp ? `この車両には「${mp.name}」がもうMacに入っています（${mp.sku}）。` : '';
+}
 $('#btnDel').onclick = async () => { if (confirm('この商品を消しますか？')) { await delItem(editing.uid); show('list'); renderList(); } };
 
 // ---- Macに送る（1つのファイルにまとめてAirDrop）----
@@ -940,11 +953,13 @@ async function syncNow(manual) {
       await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([], [v])) });
       v.sent = true; await saveVehicles(); done++;
     }
-    const items = (await allItems()).filter(i => !i.sent).sort((a, b) => a.created - b.created);
+    const items = (await allItems()).filter(i => !i.sent && !i.dup).sort((a, b) => a.created - b.created);
     for (const it of items) {
       setStatus(true, `🟢 Macに送っています…（残り${items.length - done}件）`);
       const res = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([it])) });
       const cur = await tx('items', 'readonly', s => s.get(it.uid));
+      const dm = (res.dups || {})[it.uid];
+      if (dm) { if (cur && (cur.saved || 0) === (it.saved || 0)) await putItem({ ...cur, dup: dm }); alert('⚠️ Macに入れませんでした。\n' + dm + '\n部品名を直して、もう一度「保存」してください。'); done++; continue; }   // 同じ車台番号で同じ部品名
       if (cur && (cur.saved || 0) === (it.saved || 0)) await putItem({ ...cur, sent: true, sku: (res.skus || {})[it.uid] || cur.sku || '' });   // 送っている間に直していなければ「送信済み」
       vehicles.filter(v => v.uid === it.vehicle_uid).forEach(v => v.sent = true);
       done++;
