@@ -53,6 +53,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 
 <!-- 一覧 -->
 <main id="vList">
+  <div class="card" id="airNote" style="border:2px solid #b26a00;background:#fff8e6">
+    <b>📤 この画面は「AirDrop版」です（Macと自動ではつながりません）</b>
+    <p class="note" style="margin:6px 0 0">ここで入れた部品は、Macには自動で届きません。上に「🖥 Mac直送 🟢Macにつながっています」が出る画面だけが、自動でMacと共有されます。</p>
+    <p class="note" style="margin:6px 0 0"><b>Macと自動で共有するには</b><br>① Macで出品管理表を開き、上の「📱iPhone直送」を押す<br>② 出てきたQRコードをiPhoneのカメラで読み、黄色いリンクを押す<br>③ 開いた「Mac直送」を 共有ボタン →「ホーム画面に追加」<br>次からはホーム画面の「Mac直送」で入力してください（iPhoneとMacは同じWi‑Fiかテザリングで）。</p>
+    <p class="note" style="margin:6px 0 0"><b>この画面に入っている部品は</b>、下の「まだ送っていないものをMacに送る」→ AirDrop → Macの「スマホから一括取り込み」で一度Macへ移してください。</p>
+  </div>
   <div class="card" style="border:2px solid #0b63c5">
     <b>🚗 今の車両</b> <small class="note">（ここで選んだ車両の部品として入力されます）</small>
     <select id="curVehicle" style="margin-top:6px"></select>
@@ -83,7 +89,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-5</p>
+  <p class="note" style="text-align:center">版 12/15-7</p>
 </main>
 
 <!-- 送った記録 -->
@@ -1055,7 +1061,7 @@ $('#candFile').onchange = async e => {
 
 (async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if (DIRECT) {
-  $('#directCard').classList.remove('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
+  $('#directCard').classList.remove('hidden'); $('#airNote').classList.add('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
   syncNow();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   window.addEventListener('online', () => syncNow());
