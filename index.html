@@ -91,7 +91,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-13</p>
+  <p class="note" style="text-align:center">版 12/15-15</p>
 </main>
 
 <!-- 送った記録 -->
@@ -883,10 +883,27 @@ async function exportItems(all) {
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); }
-  } catch (e) { if (e.name === 'AbortError') return; alert('送れませんでした: ' + e.message); return; }
+  // 写真が多いとファイル作りに時間がかかり、iPhoneが「押した直後」とみなさず共有画面を出さないことがある。
+  // そこで、できあがってからもう一度押してもらうボタンを出す（押した瞬間に共有画面を開く）
+  const ok = await new Promise(done => {
+    const v = document.createElement('div'); v.className = 'viewer'; v.style.flexDirection = 'column'; v.style.gap = '14px'; v.style.padding = '20px';
+    v.innerHTML = `<div style="color:#fff;font-size:17px;text-align:center;line-height:1.6">送るファイルができました<br><small>${items.length ? items.length + '件' : ''}${vs.length ? (items.length ? '・' : '') + '車両' + vs.length + '台' : ''}（${(file.size / 1048576).toFixed(1)}MB）</small></div>
+      <button type="button" class="big primary" style="max-width:420px;width:100%;font-size:20px">📤 押して AirDrop で送る</button>
+      <button type="button" class="big" style="max-width:420px;width:100%">やめる</button>`;
+    const [bs, bc] = v.querySelectorAll('button');
+    bc.onclick = () => { v.remove(); done(false); };
+    bs.onclick = () => {
+      let p;
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) p = navigator.share({ files: [file] });
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); p = Promise.resolve(); }
+      } catch (e) { p = Promise.reject(e); }
+      p.then(() => { v.remove(); done(true); }, e => { if (e && e.name === 'AbortError') { return; }   // 共有画面を閉じただけ → もう一度押せる
+        alert('送れませんでした: ' + (e && e.message)); v.remove(); done(false); });
+    };
+    document.body.appendChild(v);
+  });
+  if (!ok) return;
   if (confirm(`${items.length ? items.length + '件' : ''}${vs.length ? (items.length ? '・' : '') + '車両' + vs.length + '台' : ''}をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
     for (const it of items) await putItem({ ...it, sent: true });
     vs.forEach(v => v.sent = true); await saveVehicles(); renderList();
