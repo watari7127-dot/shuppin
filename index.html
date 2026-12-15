@@ -30,7 +30,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .photos button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;padding:0;border-radius:12px;background:#c62828;color:#fff;border:0;font-size:13px}
 .row{display:flex;gap:8px}.row>*{flex:1}
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px}.bar button{flex:1;padding:14px}
-.hidden{display:none}.note{font-size:13px;color:#666}.sent{color:#1b6e2a;font-size:12px}
+.hidden{display:none}.logday{margin:14px 4px 4px;font-weight:bold;color:#1b4f8a}.logd{font-size:14px;line-height:1.6;margin:8px 0 0;padding:8px;background:#f6f8fb;border-radius:8px}.logd span{color:#777;display:inline-block;min-width:6.5em}.note{font-size:13px;color:#666}.sent{color:#1b6e2a;font-size:12px}
 .netbar{position:sticky;top:calc(env(safe-area-inset-top) + 48px);z-index:4;background:#fff4e0;border-bottom:2px solid #f0a020;padding:10px 14px;font-size:14px}.netbar b{color:#a05a00}.netbar ol{margin:6px 0 0;padding-left:20px;line-height:1.7}.netbar.ok{background:#e6f6e8;border-color:#2e9a42}
 .viewer{position:fixed;inset:0;background:#000e;z-index:60;display:flex;align-items:center;justify-content:center}.viewer img{max-width:100vw;max-height:80vh;object-fit:contain}
 .viewer .vb{position:fixed;top:45%;background:none;border:0;color:#fff;font-size:44px;padding:10px 16px}.viewer .vt{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 20px);left:0;right:0;text-align:center;color:#fff;font-size:15px}
@@ -67,6 +67,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   </div>
   <button class="big primary" id="btnNew">＋ 部品を入力する</button>
   <div id="list"></div>
+  <button class="big" id="btnLog">📜 送った記録を見る（スマホから消した分も）</button>
   <div class="card" id="airdropCard">
     <b>Macに送る</b>
     <p class="note">入力が終わったら押してください。出てきた画面で「AirDrop」→ 自分のMac を選びます。</p>
@@ -82,7 +83,20 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-1</p>
+  <p class="note" style="text-align:center">版 12/15-3</p>
+</main>
+
+<!-- 送った記録 -->
+<main id="vLog" class="hidden">
+  <div class="card"><input type="search" id="logQ" placeholder="🔍 部品名・車名・管理番号・車台番号で探す"><p class="note" id="logNote" style="margin:6px 0 0"></p></div>
+  <div class="card hidden" id="macRecentCard" style="border:2px solid #1b6e2a">
+    <b>💻 Macに入っている部品（新しい順）</b>
+    <p class="note" style="margin:4px 0">Macにつながっている今だけ見られます。押すと中身を見られて、直すこともできます。</p>
+    <div id="macRecent"></div>
+    <button type="button" class="big" id="btnMacMore" style="margin-bottom:0">もっと前を見る</button>
+  </div>
+  <p class="note" style="margin:10px 4px 0"><b>📱 このスマホから送った記録</b>（「送った分をスマホから消す」で消した部品も残ります。押すと中身が出ます）</p>
+  <div id="logList"></div>
 </main>
 
 <!-- 車両 -->
@@ -319,10 +333,10 @@ $('#fileLib').onchange = e => pick(e.target, addFiles);
 
 // ---- 画面切り替え ----
 let editing = null;
-function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle');
+function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle'); $('#vLog').classList.toggle('hidden', v !== 'log');
   // 車両の欄（メーカー〜走行距離）は、部品画面と車両画面で同じものを使い回す
   if (v === 'vehicle') $('#vehFieldsHome').appendChild($('#vehFields')); else if (v === 'edit') $('#vehFieldsCard').appendChild($('#vehFields'));
-  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? (DIRECT ? 'Mac直送' : '出品入力') : v === 'vehicle' ? '車両' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
+  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? (DIRECT ? 'Mac直送' : '出品入力') : v === 'vehicle' ? '車両' : v === 'log' ? '送った記録' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
 
 // ---- 車両（車台番号ごと）----
 let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
@@ -454,7 +468,7 @@ async function renderList() {
       const name = t.querySelector('b').textContent;
       const msg = it.sent ? `「${name}」をスマホの一覧から消しますか？\n（Macに送信済みです。Macの出品管理表からは消えません）`
                           : `「${name}」を消しますか？\n（まだMacに送っていません。消すと元に戻せません）`;
-      if (!confirm(msg)) return; await delItem(it.uid); toast('消しました'); renderList(); };
+      if (!confirm(msg)) return; if (it.sent) await logSent([it]); await delItem(it.uid); toast('消しました'); renderList(); };
     el.append(im, t, del); el.onclick = () => openEdit(it); box.appendChild(el);
   }
 }
@@ -771,27 +785,27 @@ function voiceToField(el, text, parse, keys) {
     else v = canon(n, t); }
   return v || null;
 }
-$('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { macEditing = null; openVehicle(editingVeh); return; } show('list'); renderList(); };
+$('#btnBack').onclick = $('#btnCancel').onclick = () => { if (macEditing) { const fr = macEditing.from; macEditing = null; $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false; if (fr === 'log') openLog(); else openVehicle(editingVeh); return; } show('list'); renderList(); };
 
 // ---- Macに入っている部品を、iPhoneから直す（Mac直送でつながっているときだけ）----
 let macEditing = null;   // { sku }
-$('#vehPartList').addEventListener('click', async e => {
-  const r = e.target.closest('[data-macsku]'); if (!r) return;
+$('#vehPartList').addEventListener('click', e => { const r = e.target.closest('[data-macsku]'); if (r) openMacItem(r.dataset.macsku, 'veh'); });
+async function openMacItem(sku, from) {
   if (!DIRECT) { toast('Macの部品を直せるのは、Mac直送（Macとつながっている時）だけです'); return; }
-  let j; try { toast('Macから読み込み中…'); j = await macFetch('sync.php?item=' + encodeURIComponent(r.dataset.macsku)); }
+  let j; try { toast('Macから読み込み中…'); j = await macFetch('sync.php?item=' + encodeURIComponent(sku)); }
   catch (err) { alert('Macから読み込めませんでした。\nMacとつながっているか確かめてください。\n（' + (err && err.message || err) + '）'); return; }
   if (!j || !j.ok) { alert((j && j.error) || '読み込めませんでした'); return; }
-  const f = $('#f'); f.reset(); editing = null; macEditing = { sku: j.sku };
+  const f = $('#f'); f.reset(); editing = null; macEditing = { sku: j.sku, from };
   show('edit'); $('#htitle').textContent = 'Macの部品を直す';
   FIELDS.forEach(k => f.elements[k].value = (j.data[k] ?? '') === null ? '' : String(j.data[k] ?? (k === 'item_type' ? '単品' : '')));
-  fillVehSelect($('#itemVehicle'), editingVeh ? editingVeh.uid : ''); $('#itemVehicle').disabled = true; applyItemVehicle();
+  fillVehSelect($('#itemVehicle'), from === 'veh' && editingVeh ? editingVeh.uid : ''); $('#itemVehicle').disabled = true; applyItemVehicle();
   photos = []; drawPhotos(); refs = []; drawRefs();
   const mpb = $('#macPhotos'); mpb.innerHTML = (j.photos || []).map(u => `<div><img src="${u}"></div>`).join(''); mpb.classList.toggle('hidden', !(j.photos || []).length);
   document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.add('hidden'));
   $('#btnDel').classList.add('hidden'); showTax(); voiceReset();
   $('#sentNote').classList.remove('hidden');
   $('#sentNote').textContent = `💻 Macの商品 ${j.sku} を直しています。「保存」を押すと、Macにすぐ反映されます。写真は足すことができます（今ある写真を消すのはMacでしてください）。`;
-});
+}
 async function saveMacEdit() {
   await busy;
   const f = $('#f'), data = {};
@@ -801,8 +815,9 @@ async function saveMacEdit() {
   try { const j = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした'); }
   catch (err) { alert('Macに保存できませんでした。\nMacとつながっているか確かめて、もう一度「保存」を押してください。\n（' + (err && err.message || err) + '）'); return; }
-  toast(`✓ Macの ${macEditing.sku} を直しました`); macEditing = null;
+  toast(`✓ Macの ${macEditing.sku} を直しました`); const fr = macEditing.from; macEditing = null;
   $('#macPhotos').classList.add('hidden'); $('#itemVehicle').disabled = false;
+  if (fr === 'log') { macRecent = []; openLog(); return; }
   await refreshCands(); openVehicle(vehicles.find(v => editingVeh && v.uid === editingVeh.uid) || editingVeh);
 }
 $('#btnSave').onclick = async () => {
@@ -903,6 +918,86 @@ async function syncNow(manual) {
   }
 }
 $('#btnSyncNow').onclick = () => syncNow(true);
+
+// ---- 送った記録（スマホから消しても、何を送ったか見られるように。文字と小さい写真だけ残す）----
+const LOG_MAX = 3000;
+const escL = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const blobToUrl = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(''); r.readAsDataURL(b); });
+async function logSent(list) {
+  if (!list.length) return;
+  const log = (await kvGet('sentLog')) || [], have = new Set(log.map(r => r.uid));
+  for (const it of list) {
+    if (have.has(it.uid)) continue;
+    const vh = vehicles.find(v => v.uid === it.vehicle_uid), vd = vh ? vh.data : {};
+    let thumb = ''; try { if (it.photos[0]) thumb = await blobToUrl(await shrink(it.photos[0], 200, 0.6)); } catch (e) {}
+    log.push({ uid: it.uid, sku: it.sku || '', data: { ...it.data }, veh: vh ? { chassis_no: vd.chassis_no || '', maker: vd.maker || '', car_name: vd.car_name || '', model_code: vd.model_code || '', car_year: vd.car_year || '' } : null,
+      nPhotos: it.photos.length, nRefs: (it.refs || []).length, thumb, at: it.saved || it.created || Date.now(), cleared: Date.now() });
+  }
+  log.sort((a, b) => b.at - a.at); await kvSet('sentLog', log.slice(0, LOG_MAX));
+}
+const logName = r => { const d = r.data, v = r.veh || d; return (d.item_type === '車両' ? '【車両】' : '') + ([v.car_name, v.model_code, d.part_name].filter(Boolean).join(' ') || '（名前なし）'); };
+const WD = '日月火水木金土';
+const dayOf = t => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
+const hm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+let macRecent = [], macRecentEnd = false;
+async function openLog() { show('log'); renderLog(); if (DIRECT) loadMacRecent(true); else $('#macRecentCard').classList.add('hidden'); }
+$('#btnLog').onclick = openLog;
+$('#logQ').addEventListener('input', () => { renderLog(); drawMacRecent(); });
+const logHit = (q, txt) => !q || q.split(/[\s　]+/).filter(Boolean).every(w => txt.includes(w));
+const qNorm = x => String(x || '').toUpperCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+async function renderLog() {
+  const log = (await kvGet('sentLog')) || [], cur = (await allItems()).filter(i => i.sent);
+  // まだスマホに残っている「送信済み」も一緒に見せる
+  const rows = [...cur.map(it => { const vh = vehicles.find(v => v.uid === it.vehicle_uid);
+      return { uid: it.uid, sku: it.sku || '', data: it.data, veh: vh ? vh.data : null, nPhotos: it.photos.length, nRefs: (it.refs || []).length, at: it.saved || it.created, live: it }; }),
+    ...log.filter(r => !cur.some(i => i.uid === r.uid))].sort((a, b) => b.at - a.at);
+  const q = qNorm($('#logQ').value.trim());
+  const hits = rows.filter(r => logHit(q, qNorm([logName(r), r.sku, r.data.memo, r.data.part_numbers, (r.veh || r.data).chassis_no, (r.veh || {}).maker || r.data.maker].join(' '))));
+  $('#logNote').textContent = rows.length ? (q ? `${hits.length}件 見つかりました（全部で${rows.length}件）` : `全部で${rows.length}件。新しい順です。`) : '';
+  const box = $('#logList'); box.innerHTML = rows.length ? '' : '<p class="note card">まだ記録はありません。これから「送った分をスマホから消す」を押すと、ここに残ります。</p>';
+  let day = '';
+  for (const r of hits) {
+    const dd = dayOf(r.at); if (dd !== day) { day = dd; const h = document.createElement('div'); h.className = 'logday'; h.textContent = `📅 ${dd}　${hits.filter(x => dayOf(x.at) === dd).length}件`; box.appendChild(h); }
+    const d = r.data, el = document.createElement('div'); el.className = 'card'; el.style.margin = '6px 0';
+    const price = d.unit_price ? `${(Number(d.unit_price) + taxOf(Number(d.unit_price))).toLocaleString()}円(税込)` : (d.price ? `${Number(d.price).toLocaleString()}円` : '');
+    el.innerHTML = `<div class="item"><img><div class="t"><b>${escL(logName(r))}</b><br><small>${escL([hm(r.at), r.sku || '管理番号はMacで確認', price, `写真${r.nPhotos}枚`].filter(Boolean).join(' / '))}</small>${r.live ? '<br><span class="sent">（まだスマホに残っています）</span>' : ''}</div></div><div class="logd hidden"></div>`;
+    const im = el.querySelector('img'); if (r.live && r.live.photos[0]) thumbSrc(im, r.live.photos[0]); else if (r.thumb) im.src = r.thumb; else im.style.visibility = 'hidden';
+    el.onclick = e => { if (e.target.closest('button')) return; const dv = el.querySelector('.logd');
+      if (dv.classList.toggle('hidden')) return;
+      const v = r.veh || {}, all = { ...d, ...Object.fromEntries(Object.entries(v).filter(([k, x]) => x)) };
+      const lines = Object.keys(V_LABEL).filter(k => all[k]).map(k => `<span>${V_LABEL[k]}</span>${escL(k === 'unit_price' ? Number(all[k]).toLocaleString() + '円(税抜)' : all[k])}`);
+      if (d.item_type) lines.unshift(`<span>区分</span>${escL(d.item_type)}`);
+      lines.push(`<span>送った日時</span>${dayOf(r.at)} ${hm(r.at)}`);
+      if (r.nRefs) lines.push(`<span>車検証等</span>${r.nRefs}枚`);
+      dv.innerHTML = lines.join('<br>') + (r.sku ? (DIRECT ? `<button type="button" class="big" style="margin:8px 0 0">💻 Macで開く（写真を見る・直す）</button>` : '<p class="note" style="margin:6px 0 0">写真や今の内容は、Macにつながっている時にここから開けます。</p>') : '');
+      const b = dv.querySelector('button'); if (b) b.onclick = () => openMacItem(r.sku, 'log'); };
+    box.appendChild(el);
+  }
+}
+// Macに入っている部品（Mac直送でつながっているとき）。前に消してしまった分もここで見られる
+async function loadMacRecent(reset) {
+  const card = $('#macRecentCard');
+  if (reset) { macRecent = []; macRecentEnd = false; }
+  try { const j = await macFetch('sync.php?recent=1&offset=' + macRecent.length); if (!j || !j.ok) throw 0;
+    macRecent.push(...j.items); macRecentEnd = !j.more; card.classList.remove('hidden'); drawMacRecent(); }
+  catch (e) { if (reset) card.classList.add('hidden'); else toast('Macから読み込めませんでした'); }
+}
+$('#btnMacMore').onclick = () => loadMacRecent(false);
+function drawMacRecent() {
+  const q = qNorm($('#logQ').value.trim()), box = $('#macRecent');
+  const hits = macRecent.filter(r => logHit(q, qNorm([r.name, r.sku, r.memo, r.chassis_no, r.maker].join(' '))));
+  box.innerHTML = hits.length ? '' : `<p class="note">${macRecent.length ? '見つかりません（「もっと前を見る」で古い分も探せます）' : 'Macにまだ部品がありません'}</p>`;
+  let day = '';
+  for (const r of hits) {
+    const dd = r.created_at ? dayOf(r.created_at.replace(' ', 'T')) : '';
+    if (dd && dd !== day) { day = dd; const h = document.createElement('div'); h.className = 'logday'; h.textContent = `📅 ${dd}`; box.appendChild(h); }
+    const el = document.createElement('div'); el.className = 'item'; el.style.cssText = 'padding:6px 0;border-bottom:1px solid #eee';
+    el.innerHTML = `<img><div class="t"><b>${escL(r.name || '（名前なし）')}</b><br><small>${escL([r.sku, r.price ? Number(r.price).toLocaleString() + '円' : '', r.chassis_no ? '🚗' + r.chassis_no : '', r.from_phone ? '📱' : '', r.memo].filter(Boolean).join(' / '))}</small></div>`;
+    const im = el.querySelector('img'); if (r.thumb) im.src = r.thumb; else im.style.visibility = 'hidden';
+    el.onclick = () => openMacItem(r.sku, 'log'); box.appendChild(el);
+  }
+  $('#btnMacMore').classList.toggle('hidden', macRecentEnd);
+}
 $('#btnExport').onclick = () => exportItems(false);
 $('#btnExportAll').onclick = () => exportItems(true);
 $('#btnClearSent').onclick = async () => {
@@ -910,11 +1005,11 @@ $('#btnClearSent').onclick = async () => {
   if (!all.length) { toast('消すものはありません'); return; }
   if (sent.length) {
     if (!confirm(`送信済みの${sent.length}件をスマホから消します。Macに取り込めたのを確認してから押してください。`)) return;
-    for (const it of sent) await delItem(it.uid);
+    await logSent(sent); for (const it of sent) await delItem(it.uid);
   } else {
     // 「送信済み」の印がない（送ったあと「OK」を押さなかった）とき
     if (!confirm(`「送信済み」の印が付いていませんが、${all.length}件全部をスマホから消しますか？\nMacの出品管理表に入っているのを確認してから「OK」を押してください。`)) return;
-    for (const it of all) await delItem(it.uid);
+    await logSent(all); for (const it of all) await delItem(it.uid);
   }
   toast('スマホから消しました'); renderList();
 };
