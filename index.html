@@ -40,6 +40,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:50;font-size:14px}
 .voice{border:2px solid #7b3fc4;background:#faf6ff}.voice .big{margin:0 0 6px}.voice .rec{background:#c62828;color:#fff;border-color:#c62828;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}.voice textarea{font-size:15px}.voice .vok{color:#4a1f80;font-size:13px;margin:6px 0 0;line-height:1.6}
+.dup{background:#fde8e8;border:2px solid #c62828;color:#8a1010;padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.5}.dup button{margin-top:6px;width:100%}
 </style></head>
 <body>
 <header><h1 id="htitle">出品入力</h1><button id="btnBack" class="hidden">一覧へ</button></header>
@@ -91,7 +92,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-1</p>
+  <p class="note" style="text-align:center">版 12/16-3</p>
 </main>
 
 <!-- 送った記録 -->
@@ -135,6 +136,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <div id="vehFieldsHome"></div>
     <label>メモ（入手先など）</label><input name="memo">
   </div>
+  <div class="dup hidden" id="vDup"></div>
   <button type="button" class="big danger hidden" id="btnVehDel">この車両を消す</button>
 </form>
 <div class="bar"><button type="button" id="btnVehCancel">やめる</button><button type="button" class="primary" id="btnVehSave">保存</button></div>
@@ -264,6 +266,9 @@ document.querySelectorAll(['chassis_no','model_code','color_code','engine_code']
     if (v && !r.trim()) { el.value = v; el.dispatchEvent(new Event('change')); } }));
 // ---- プルダウン ----
 let macCands = {};
+// 車台番号の比べ用：全角・空白・ハイフンのちがいは同じ車として扱う
+const chKey = x => norm('chassis_no', x).replace(/[\s\-‐‑‒–—−﹣ｰ_.．]/g, '');
+const sameCh = (a, b) => !!chKey(a) && chKey(a) === chKey(b);
 async function candidates(name) {
   const used = [...(await allItems()).map(i => i.data[name]), ...vehicles.map(v => v.data[name])].filter(Boolean);
   return [...new Set([...used.reverse(), ...(macCands[name] || []), ...(DEFAULTS[name] || [])])];
@@ -387,7 +392,7 @@ function openVehicle(v) {
   vrefs = v ? [...(v.refs || [])] : []; drawVRefs();
   const mt = (v && v.macThumbs) || []; $('#vmacBox').classList.toggle('hidden', !mt.length);
   $('#vmac').innerHTML = ''; mt.forEach(u => { const im = document.createElement('img'); im.src = u; $('#vmac').appendChild(im); });
-  $('#btnVehDel').classList.toggle('hidden', !v);
+  $('#btnVehDel').classList.toggle('hidden', !v); showVDup();
   // 登録済みの車両：この車両の部品を入力・一覧
   $('#vehParts').classList.toggle('hidden', !v);
   if (v) drawVehParts(v);
@@ -416,16 +421,37 @@ $('#btnVRefLib').onclick = () => $('#fileVRefLib').click();
 const addVRefs = async files => { for (const f of files) vrefs.push(await shrink(f, 4032, 0.92)); drawVRefs(); };
 $('#fileVRefCam').onchange = e => pick(e.target, addVRefs);
 $('#fileVRefLib').onchange = e => pick(e.target, addVRefs);
+// 同じ車台番号の車両がもうあるか（iPhoneの車両・Macの車両）。自分自身は除く
+function findDupVeh(ch) {
+  if (!chKey(ch)) return null;
+  const v = vehicles.find(v => v !== editingVeh && sameCh(v.data.chassis_no, ch));
+  if (v) return { v, ch: v.data.chassis_no, name: [v.data.car_name, v.data.model_code].filter(Boolean).join(' ') };
+  if (editingVeh && sameCh(editingVeh.data.chassis_no, ch)) return null;
+  const mc = Object.keys(macCands.vehicles || {}).find(c => sameCh(c, ch));
+  if (mc) { const m = macCands.vehicles[mc]; return { v: null, ch: mc, name: [m.car_name, m.model_code].filter(Boolean).join(' ') }; }
+  return null;
+}
+// 登録済みなら赤い枠で知らせて、その車両をすぐ開けるボタンを出す
+function showVDup() {
+  const box = $('#vDup'), d = findDupVeh($('#vf').elements.chassis_no.value);
+  box.classList.toggle('hidden', !d); if (!d) return null;
+  box.innerHTML = `⚠️ この車台番号「${escH(d.ch)}」は、<b>もう登録済み</b>です${d.name ? `（${escH(d.name)}）` : ''}。同じ車は2回登録できません。` +
+    (d.v ? '<button type="button" class="primary" id="btnVDupOpen">🚗 その車両を開く（部品を入力できます）</button>' : '<br>Macに登録済みの車です。部品を入れるときは、部品の画面の車台番号欄にこの番号を入れると、その車に紐付きます。');
+  if (d.v) $('#btnVDupOpen').onclick = () => { curVehicle = d.v.uid; saveVehicles(); renderVehicles(); openVehicle(d.v); };
+  return d;
+}
+$('#vf').elements.chassis_no.addEventListener('input', showVDup);
+$('#vf').elements.chassis_no.addEventListener('blur', () => setTimeout(showVDup, 300));
 $('#btnVehSave').onclick = async () => {
-  await busy;  // 写真の読み込みが終わってから保存
+  if (!await waitPhotos()) return;  // 写真の読み込みが終わってから保存
   const vf = $('#vf'), data = { chassis_no: norm('chassis_no', vf.elements.chassis_no.value), memo: vf.elements.memo.value.trim() };
   VFIELDS.forEach(k => data[k] = norm(k, vEl(k).value));
   if (!data.chassis_no && !vrefs.length) { toast('車台番号か、車検証の写真を入れてください'); return; }
-  if (data.chassis_no && vehicles.some(v => v.data.chassis_no === data.chassis_no && v !== editingVeh)) { toast('この車台番号はもう登録されています'); return; }
+  if (showVDup()) { toast('この車台番号は、もう登録済みです'); $('#vDup').scrollIntoView({ block: 'center' }); return; }
   if (editingVeh) Object.assign(editingVeh, { data, refs: vrefs, sent: false });   // 直した車両はもう一度Macに送る
   else { const v = { uid: newUid(), created: Date.now(), data, refs: vrefs }; vehicles.unshift(v); curVehicle = v.uid; }
   const veh = editingVeh || vehicles[0]; let linked = 0;
-  if (data.chassis_no) for (const it of (await allItems()).filter(i => !i.vehicle_uid && !i.sent && i.data.chassis_no === data.chassis_no && i.data.item_type !== '車両無')) {
+  if (data.chassis_no) for (const it of (await allItems()).filter(i => !i.vehicle_uid && !i.sent && sameCh(i.data.chassis_no, data.chassis_no) && i.data.item_type !== '車両無')) {
     VFIELDS.forEach(k => { if (!veh.data[k] && it.data[k]) veh.data[k] = it.data[k]; it.data[k] = ''; });   // 部品に入れてあった内容は、車両の空欄に使う
     it.data.chassis_no = ''; it.vehicle_uid = veh.uid; it.saved = Date.now(); await putItem(it); linked++; }
   if (linked) toast(`🚗 同じ車台番号の部品${linked}件を、この車両に紐付けました`);
@@ -451,12 +477,12 @@ function matchChassis(quiet) {
   const ch = norm('chassis_no', $('#itemChassis').value), hint = $('#chHint');
   // 車両を選んでいるのに、ちがう車台番号に書きかえたら、その車台番号の方に合わせる（2つが食いちがわないように）
   const sel = vehicles.find(v => v.uid === $('#itemVehicle').value);
-  if (sel) { if (ch === (sel.data.chassis_no || '')) return;
+  if (sel) { if (ch === (sel.data.chassis_no || '') || sameCh(ch, sel.data.chassis_no)) return;
     $('#itemVehicle').value = ''; delete $('#itemChassis').dataset.fromVeh; document.querySelectorAll('#vEdit .noveh').forEach(el => el.classList.remove('hidden')); }
   if (!ch) { hint.textContent = ''; return; }
-  const v = vehicles.find(v => v.data.chassis_no === ch);
+  const v = vehicles.find(v => sameCh(v.data.chassis_no, ch));
   if (v && $('#f').elements.item_type.value !== '車両無') { $('#itemVehicle').value = v.uid; applyItemVehicle(); if (!quiet) toast('🚗 登録済みの車両に紐付けました'); return; }
-  const mv = (macCands.vehicles || {})[ch];
+  const mk = Object.keys(macCands.vehicles || {}).find(c => sameCh(c, ch)), mv = mk && macCands.vehicles[mk];
   if (mv) { VFIELDS.forEach(k => { if (mv[k] && !vEl(k).value) vEl(k).value = mv[k]; });
     hint.textContent = `🚗 Macに登録済みの車両（${[mv.maker, mv.car_name, mv.model_code].filter(Boolean).join(' ')}）に紐付きます。メーカーなどはMacの車両の内容になります。`; }
   else hint.textContent = '新しい車台番号です。メーカーなどは下に入れるか、あとで車両を登録すれば、この車台番号で自動で紐付いて反映されます。';
