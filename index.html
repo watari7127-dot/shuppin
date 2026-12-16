@@ -92,7 +92,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-3</p>
+  <p class="note" style="text-align:center">版 12/16-5</p>
 </main>
 
 <!-- 送った記録 -->
@@ -436,7 +436,11 @@ function showVDup() {
   const box = $('#vDup'), d = findDupVeh($('#vf').elements.chassis_no.value);
   box.classList.toggle('hidden', !d); if (!d) return null;
   box.innerHTML = `⚠️ この車台番号「${escH(d.ch)}」は、<b>もう登録済み</b>です${d.name ? `（${escH(d.name)}）` : ''}。同じ車は2回登録できません。` +
-    (d.v ? '<button type="button" class="primary" id="btnVDupOpen">🚗 その車両を開く（部品を入力できます）</button>' : '<br>Macに登録済みの車です。部品を入れるときは、部品の画面の車台番号欄にこの番号を入れると、その車に紐付きます。');
+    (d.v ? '<button type="button" class="primary" id="btnVDupOpen">🚗 その車両を開く（部品を入力できます）</button>' : '<br>Macに登録済みの車です（このiPhoneの車両一覧にはまだありません）。<button type="button" class="primary" id="btnVDupMac">🚗 Macのこの車をiPhoneに入れて開く（部品を入力できます）</button>');
+  // Macにだけある車：iPhoneの車両一覧に入れて開く（部品を送るとMacで同じ車台番号の車に紐付く）
+  if (!d.v) $('#btnVDupMac').onclick = async () => { const m = macCands.vehicles[d.ch] || {}, data = { chassis_no: d.ch, memo: '' };
+    VFIELDS.forEach(k => data[k] = m[k] || ''); const v = { uid: newUid(), created: Date.now(), data, refs: [], sent: true, fromMac: true };
+    vehicles.unshift(v); curVehicle = v.uid; await saveVehicles(); renderVehicles(); openVehicle(v); toast('🚗 Macの車をiPhoneの車両に入れました'); };
   if (d.v) $('#btnVDupOpen').onclick = () => { curVehicle = d.v.uid; saveVehicles(); renderVehicles(); openVehicle(d.v); };
   return d;
 }
