@@ -92,7 +92,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-9</p>
+  <p class="note" style="text-align:center">版 12/16-11</p>
 </main>
 
 <!-- 送った記録 -->
@@ -240,8 +240,24 @@ const allItems = () => tx('items', 'readonly', s => s.getAll());
 const fresh = async b => (b instanceof Blob) ? new Blob([await b.arrayBuffer()], { type: b.type || 'image/jpeg' }) : b;
 const freshAll = async list => Promise.all((list || []).map(fresh));
 const putItemRaw = it => tx('items', 'readwrite', s => s.put(it));
+// 写真が「NotFoundError」で読めなくなったとき（iPhoneのSafariは、しまい直すと前の写真の場所が消えることがある）：
+// しまってある方の同じ写真（大きさで探す）を使い直す。どこにも無い写真だけ外して、保存は止めない
+async function healList(list, stored) {
+  const out = []; let lost = 0;
+  for (const b of (list || [])) {
+    if (!(b instanceof Blob)) { out.push(b); continue; }
+    try { out.push(await fresh(b)); continue; } catch (e) {}
+    const m = (stored || []).find(x => x instanceof Blob && x.size === b.size);
+    if (m) { try { out.push(await fresh(m)); continue; } catch (e) {} }
+    lost++;
+  }
+  return { out, lost };
+}
+const lostNote = n => { if (n) alert(`写真${n}枚が、iPhoneの中で読めなくなっていたので外して保存しました。\nもう一度その写真を入れてください。`); };
 const putItem = async it => { try { return await putItemRaw(it); } catch (e) {
-  console.warn('save retry', e); it.photos = await freshAll(it.photos); it.refs = await freshAll(it.refs); return putItemRaw(it); } };
+  console.warn('save retry', e); let st = null; try { st = await tx('items', 'readonly', s => s.get(it.uid)); } catch (x) {}
+  const a = await healList(it.photos, st && st.photos), b = await healList(it.refs, st && st.refs);
+  it.photos = a.out; it.refs = b.out; await putItemRaw(it); lostNote(a.lost + b.lost); } };
 const delItem = uid => tx('items', 'readwrite', s => s.delete(uid));
 const kvGet = k => tx('kv', 'readonly', s => s.get(k));
 const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
@@ -373,7 +389,11 @@ const vrefKey = uid => 'vrefs:' + uid;
 async function saveVehRefs(v) {
   if (vrefSaved.get(v.uid) === v.refs) return;
   try { await kvSet(vrefKey(v.uid), v.refs || []); }
-  catch (e) { console.warn('save retry', e); v.refs = await freshAll(v.refs); await kvSet(vrefKey(v.uid), v.refs); }
+  catch (e) { console.warn('save retry', e);
+    let st = null; try { st = await kvGet(vrefKey(v.uid)); if (!st) { const o = ((await kvGet('vehicles')) || []).find(x => x.uid === v.uid); st = o && o.refs; } } catch (x) {}
+    const h = await healList(v.refs, st); v.refs = h.out; await kvSet(vrefKey(v.uid), v.refs); lostNote(h.lost); }
+  // しまった写真を読み直して使う（手元の古い写真の場所が、あとで消えても困らないように）
+  try { const r = await kvGet(vrefKey(v.uid)); if (Array.isArray(r)) v.refs = r; } catch (e) {}
   vrefSaved.set(v.uid, v.refs);
 }
 const saveVehicles = async () => {
