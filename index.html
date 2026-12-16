@@ -41,6 +41,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .voice{border:2px solid #7b3fc4;background:#faf6ff}.voice .big{margin:0 0 6px}.voice .rec{background:#c62828;color:#fff;border-color:#c62828;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}.voice textarea{font-size:15px}.voice .vok{color:#4a1f80;font-size:13px;margin:6px 0 0;line-height:1.6}
 .dup{background:#fde8e8;border:2px solid #c62828;color:#8a1010;padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.5}.dup button{margin-top:6px;width:100%}
+::placeholder{color:#b8b8b8;font-style:italic;opacity:1}
 </style></head>
 <body>
 <header><h1 id="htitle">出品入力</h1><button id="btnBack" class="hidden">一覧へ</button></header>
@@ -92,7 +93,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-11</p>
+  <p class="note" style="text-align:center">版 12/16-13</p>
 </main>
 
 <!-- 送った記録 -->
@@ -126,12 +127,12 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   </div>
   <div class="card voice">
     <button type="button" class="big" id="btnVVoice">🎤 話して入力</button>
-    <textarea id="vVoiceText" rows="2" placeholder="例：ホンダ N-BOX 型式 DBA-JF1 年式 2013年 カラー NH851M 走行距離 8万5000キロ"></textarea>
+    <textarea id="vVoiceText" rows="2" placeholder="（うすい字は話し方の見本です。入っていません）例：ホンダ N-BOX 型式 DBA-JF1 年式 2013年 カラー NH851M 走行距離 8万5000キロ"></textarea>
     <div class="row" style="margin-top:6px"><button type="button" class="primary" id="btnVVoiceApply">✍ 各欄に入れる</button><button type="button" id="btnVVoiceUndo" class="hidden" style="flex:0 0 auto">↩ 元に戻す</button></div>
     <p class="vok" id="vVoiceNote"></p>
   </div>
   <div class="card">
-    <label>車台番号 <small>🔒非公開</small></label><input name="chassis_no" autocapitalize="characters" placeholder="JF1-1234567">
+    <label>車台番号 <small>🔒非公開</small></label><input name="chassis_no" autocapitalize="characters" placeholder="例：JF1-1234567（見本です）">
     <p class="note" style="margin:4px 0 0">📷 手で打たなくても入れられます：この欄を<b>1回押す → もう1回押す →「テキストをスキャン」</b>（四角に線のマーク）を選び、カメラをコーションプレートの車台番号に向けて「挿入」。ほかの欄も同じやり方で入れられます。</p>
     <div id="vehFieldsHome"></div>
     <label>メモ（入手先など）</label><input name="memo">
@@ -148,13 +149,13 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
   <p class="card note hidden" id="sentNote" style="background:#eef7ee"></p>
   <div class="card voice">
     <button type="button" class="big" id="btnVoice">🎤 話して入力</button>
-    <textarea id="voiceText" rows="2" placeholder="例：右フロントドア　傷あり　動作確認済み　5000円　100サイズ　棚A3"></textarea>
+    <textarea id="voiceText" rows="2" placeholder="（うすい字は話し方の見本です。入っていません）例：右フロントドア　傷あり　動作確認済み　5000円　100サイズ　棚A3"></textarea>
     <div class="row" style="margin-top:6px"><button type="button" class="primary" id="btnVoiceApply">✍ 各欄に入れる</button><button type="button" id="btnVoiceUndo" class="hidden" style="flex:0 0 auto">↩ 元に戻す</button></div>
     <p class="vok" id="voiceNote"></p>
   </div>
   <div class="card" style="border:2px solid #0b63c5">
     <label>🚗 どの車両の部品？</label><select id="itemVehicle"></select>
-    <label>車台番号 <small>🔒非公開（入れると、同じ車台番号の車両に自動で紐付きます）</small></label><input name="chassis_no" id="itemChassis" data-combo autocapitalize="characters" placeholder="MK32S-111370">
+    <label>車台番号 <small>🔒非公開（入れると、同じ車台番号の車両に自動で紐付きます）</small></label><input name="chassis_no" id="itemChassis" data-combo autocapitalize="characters" placeholder="例：MK32S-111370（見本です）">
     <p class="note" id="chHint" style="margin:4px 0 0"></p>
   </div>
   <div class="card">
@@ -185,11 +186,11 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>型式</label><input name="model_code" data-combo autocapitalize="characters">
     <div class="row"><div><label>型式指定番号</label><input name="katashiki_no" data-combo inputmode="numeric"></div>
     <div><label>類別区分番号</label><input name="ruibetsu_no" data-combo inputmode="numeric"></div></div>
-    <label>年式</label><input name="car_year" placeholder="2013年">
+    <label>年式</label><input name="car_year" placeholder="例：2013年">
     <label>グレード</label><input name="grade" data-combo>
     <div class="row"><div><label>カラーコード</label><input name="color_code" data-combo autocapitalize="characters"></div>
     <div><label>エンジン型式</label><input name="engine_code" data-combo autocapitalize="characters"></div></div>
-    <label>走行距離（km）</label><input name="mileage" inputmode="numeric" autocomplete="off" placeholder="85000">
+    <label>走行距離（km）</label><input name="mileage" inputmode="numeric" autocomplete="off" placeholder="例：85000">
   </div>
     <p class="note">車台番号がある車は、一覧の「＋車両を登録」で車両を登録しておくと、部品ごとに入力しなくて済みます。</p>
   </div>
@@ -197,9 +198,9 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>単価（税抜・円）</label><input name="unit_price" inputmode="numeric">
     <p class="note" id="taxView" style="margin:4px 0 0"></p>
     <label>送料</label><select name="shipping_type"><option value="">―</option><option>送料込み（出品者負担）</option><option>着払い（落札者負担）</option><option>送料別（落札者負担・先払い）</option></select>
-    <div class="row"><div><label>サイズ</label><input name="shipping_size" data-combo></div><div><label>重量</label><input name="weight" placeholder="4.5kg"></div></div>
+    <div class="row"><div><label>サイズ</label><input name="shipping_size" data-combo></div><div><label>重量</label><input name="weight" placeholder="例：4.5kg"></div></div>
     <label>説明</label><textarea name="description" rows="3"></textarea>
-    <label>メモ（保管場所など）</label><input name="memo" placeholder="棚A-3">
+    <label>メモ（保管場所など）</label><input name="memo" placeholder="例：棚A-3">
   </div>
   <button type="button" class="big danger hidden" id="btnDel">この商品を消す</button>
 </form>
