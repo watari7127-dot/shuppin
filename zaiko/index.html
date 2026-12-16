@@ -110,7 +110,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797161920';
+const PAGE_VER = '1797381715';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -220,7 +220,7 @@ function suggest() {
   for (const i of pool) for (const f of SUG_FIELDS) {
     const vals = f === 'part_numbers' ? String(i[f] || '').split(/\s+/) : [i[f]];
     for (const v of vals) { if (!v) continue; const n = norm(v);
-      if ((c && !n.includes(c)) || prev.includes(n)) continue;
+      if ((c && !n.includes(c)) || n === c || prev.includes(n)) continue;   // 打った言葉とまったく同じ候補は出さない（選ぶ必要がない）
       const key = f + '|' + n; if (!seen.has(key)) seen.set(key, {v, f, n, cnt: 0, starts: c && n.startsWith(c)}); seen.get(key).cnt++; }
   }
   const list = [...seen.values()].sort((a, b) => (b.starts - a.starts) || (b.cnt - a.cnt)).slice(0, 12);
@@ -232,13 +232,18 @@ function pick(v) {
   const words = qEl.value.normalize('NFKC').split(/\s+/).filter(Boolean);
   if (!/\s$/.test(qEl.value.normalize('NFKC')) && words.length) words.pop();
   qEl.value = [...words, v].join(' ') + ' ';
-  render(); suggest(); qEl.focus(); scheduleLog('pick');
+  render(); closeSug(); qEl.blur(); scheduleLog('pick');   // 選んだら候補を閉じてキーボードも下げ、結果を見やすくする（続けて打つ時は欄をもう一度押す）
 }
+function closeSug() { sugEl.classList.remove('open'); sugActive = -1; }
 sugEl.addEventListener('pointerdown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(li.dataset.v); } });
 qEl.addEventListener('focus', suggest);
-qEl.addEventListener('blur', () => setTimeout(() => sugEl.classList.remove('open'), 150));
+qEl.addEventListener('blur', () => setTimeout(closeSug, 150));
+// 検索欄の外（商品の一覧など）を触ったり、画面を動かしたら候補を閉じる
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.sbox')) { closeSug(); if (document.activeElement === qEl && e.pointerType === 'touch') qEl.blur(); } });
 qEl.addEventListener('keydown', e => {
   const lis = [...sugEl.querySelectorAll('li')];
+  if (e.isComposing || e.keyCode === 229) return;   // 日本語の変換を決める Enter は何もしない
+  if (e.key === 'Enter' && !lis[sugActive]) { e.preventDefault(); closeSug(); qEl.blur(); return; }   // 「検索」「改行」キー → 候補を閉じてキーボードを下げる
   if (!sugEl.classList.contains('open') || !lis.length) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugActive = Math.max(0, Math.min(lis.length - 1, sugActive + (e.key === 'ArrowDown' ? 1 : -1))); lis.forEach((l, i) => l.classList.toggle('act', i === sugActive)); }
   else if (e.key === 'Enter' && lis[sugActive]) { e.preventDefault(); pick(lis[sugActive].dataset.v); }
