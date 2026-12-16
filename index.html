@@ -92,7 +92,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-5</p>
+  <p class="note" style="text-align:center">版 12/16-7</p>
 </main>
 
 <!-- 送った記録 -->
@@ -899,6 +899,9 @@ $('#btnSave').onclick = async () => {
 };
 async function saveLocal() {
   if (!await waitPhotos()) return;  // 写真の読み込みが終わってから保存
+  // iPhoneは「保存」を押しても入力中の欄が閉じないことがある → 手で入れた車台番号を、ここで必ず車両に合わせる
+  //（前に選んでいた別の車両に入ってしまうのを防ぐ）
+  if ($('#f').elements.item_type.value !== '車両無') matchChassis(true);
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
   const vehicle_uid = $('#itemVehicle').value;
   if (vehicle_uid) { VFIELDS.forEach(k => data[k] = ''); data.chassis_no = ''; }   // 車両の情報は車両から受け継ぐ
