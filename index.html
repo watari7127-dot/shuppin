@@ -91,7 +91,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/15-16</p>
+  <p class="note" style="text-align:center">版 12/16-1</p>
 </main>
 
 <!-- 送った記録 -->
@@ -223,6 +223,8 @@ const DEFAULTS = {
   shipping_size: ['60サイズ','80サイズ','100サイズ','120サイズ','140サイズ','160サイズ','180サイズ','200サイズ'],
 };
 const $ = s => document.querySelector(s);
+window.addEventListener('error', e => { try { toast('⚠️ 不具合: ' + (e.message || e)); } catch (x) {} });
+window.addEventListener('unhandledrejection', e => { try { toast('⚠️ 不具合: ' + ((e.reason && e.reason.message) || e.reason)); } catch (x) {} });
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2000); };
 
 // ---- IndexedDB（スマホの中に保存）----
@@ -294,11 +296,16 @@ document.querySelectorAll('[data-combo]').forEach(input => {
 let photos = [];  // Blob[]
 let refs = [];    // 車検証・コーションプレート（文字が読めるよう大きめに保存）
 function shrink(file, max = 1600, q = 0.85) {
-  return new Promise(ok => { const img = new Image(); const url = URL.createObjectURL(file);
-    img.onload = () => { const r = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      c.toBlob(b => { c.width = c.height = 0; ok(b || file); }, 'image/jpeg', q); };   // 使い終わった画用紙はすぐ捨てる（メモリ不足でカメラが真っ黒になるのを防ぐ）
+  // iPhoneはメモリが足りないと画用紙が作れず、縮小がずっと終わらないことがある → 失敗・30秒で元の写真のまま進む（「保存」が止まらないように）
+  return new Promise(ok0 => { let done = false; const ok = b => { if (done) return; done = true; clearTimeout(tm); ok0(b); };
+    const img = new Image(); const url = URL.createObjectURL(file);
+    const tm = setTimeout(() => { URL.revokeObjectURL(url); ok(file); }, 30000);
+    img.onload = () => { let c;
+      try { const r = Math.min(1, max / Math.max(img.width, img.height));
+        c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(b => { c.width = c.height = 0; ok(b || file); }, 'image/jpeg', q); }   // 使い終わった画用紙はすぐ捨てる（メモリ不足でカメラが真っ黒になるのを防ぐ）
+      catch (e) { if (c) c.width = c.height = 0; URL.revokeObjectURL(url); ok(file); } };
     img.onerror = () => { URL.revokeObjectURL(url); ok(file); };
     img.src = url; });
 }
@@ -318,7 +325,10 @@ function drawPhotos() {
 }
 // 写真の縮小が終わるまで「保存」を待たせる
 let busy = Promise.resolve();
-const track = pr => { busy = busy.then(() => pr); toast('写真を読み込み中…'); return pr; };
+const track = pr => { busy = busy.then(() => pr).catch(e => toast('写真を1枚読み込めませんでした（' + (e && e.message || e) + '）')); toast('写真を読み込み中…'); return pr; };
+// 「保存」の前に写真の読み込みを待つ（ずっと終わらないときは、今ある写真で保存するか聞く）
+async function waitPhotos() { let t; const r = await Promise.race([busy.then(() => 'ok', () => 'ok'), new Promise(ok => t = setTimeout(() => ok('slow'), 20000))]); clearTimeout(t);
+  if (r === 'ok') return true; if (!confirm('写真の読み込みが終わりません。\n今ある写真で保存しますか？\n（「キャンセル」でこの画面にもどります）')) return false; busy = Promise.resolve(); return true; }
 // 選んだファイルは先に配列にコピーする（入力欄をすぐ空にすると、2枚目以降が消えるため）
 const pick = (input, fn) => { const fs = Array.from(input.files || []); input.value = ''; if (fs.length) track(fn(fs)); };
 async function addFiles(files) { for (const f of files) { photos.push(await shrink(f)); drawPhotos(); } }
@@ -507,8 +517,10 @@ function viewPhotos(blobs, start = 0, ocr = false) {
     if (v.dataset.swiped) { delete v.dataset.swiped; return; } v.remove(); };
   document.body.appendChild(v); go(start);
 }
+let opening = false;
 function openEdit(it) {
-  if (it && it.sent && it.sku && DIRECT) { openMacItem(it.sku, 'list', it.uid).then(ok => { if (!ok) openLocal(it); }); return; }
+  if (opening) return;
+  if (it && it.sent && it.sku && DIRECT) { opening = true; openMacItem(it.sku, 'list', it.uid).then(ok => { if (!ok) openLocal(it); }, () => openLocal(it)).finally(() => { opening = false; }); return; }
   openLocal(it);
 }
 function openLocal(it) {
@@ -831,7 +843,7 @@ async function openMacItem(sku, from, uid) {
   return true;
 }
 async function saveMacEdit() {
-  await busy;
+  if (!await waitPhotos()) return;
   const f = $('#f'), data = {};
   ['item_type','part_name','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo', ...(macEditing.hasVeh ? [] : VFIELDS)].forEach(k => data[k] = norm(k, f.elements[k].value));
   const body = { action: 'update_item', sku: macEditing.sku, data, photos: [] };
@@ -847,9 +859,16 @@ async function saveMacEdit() {
     if (it) await putItem({ ...it, data: { ...it.data, ...data } }); show('list'); renderList(); return; }
   await refreshCands(); openVehicle(vehicles.find(v => editingVeh && v.uid === editingVeh.uid) || editingVeh);
 }
+let saving = false;
 $('#btnSave').onclick = async () => {
-  if (macEditing) return saveMacEdit();
-  await busy;  // 写真の読み込みが終わってから保存
+  if (saving) { toast('保存中です…'); return; }
+  saving = true; const sb = $('#btnSave'); sb.disabled = true;
+  try { if (macEditing) await saveMacEdit(); else await saveLocal(); }
+  catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message) || e) + '）'); }
+  finally { saving = false; sb.disabled = false; }
+};
+async function saveLocal() {
+  if (!await waitPhotos()) return;  // 写真の読み込みが終わってから保存
   const f = $('#f'), data = {}; FIELDS.forEach(k => data[k] = norm(k, f.elements[k].value));
   const vehicle_uid = $('#itemVehicle').value;
   if (vehicle_uid) { VFIELDS.forEach(k => data[k] = ''); data.chassis_no = ''; }   // 車両の情報は車両から受け継ぐ
@@ -859,7 +878,7 @@ $('#btnSave').onclick = async () => {
   const it = editing ? {...editing, data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false, dup: '', saved: Date.now()} : {uid: newUid(), created: Date.now(), saved: Date.now(), data, photos, refs: vehicle_uid ? [] : refs, vehicle_uid, sent: false};
   try { await putItem(it); } catch (e) { alert('保存できませんでした。\nもう一度「保存」を押してみてください。直らないときは、この画面の写真を撮って送ってください。\n（' + (e && (e.name + ': ' + e.message)) + '）'); return; }
   toast(DIRECT ? '保存しました。Macに送ります…' : '保存しました'); show('list'); renderList(); syncNow();
-};
+}
 // ---- 同じ車台番号（車両）で同じ部品名は登録できない（iPhoneの部品・Macに入っている部品と比べる）----
 const pkey = s => (s || '').normalize('NFKC').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[\s、。,.・]+/g, '').toUpperCase();
 async function dupPart(vehicle_uid, name, self) {
@@ -925,7 +944,11 @@ async function exportItems(all) {
 // ---- Mac直送（テザリング・同じWi‑Fiで、Macの出品管理表から開いたとき）----
 async function macFetch(path, opt = {}) {
   const k = localStorage.getItem('lan_key');
-  const r = await fetch('../' + path, { ...opt, cache: 'no-store', credentials: 'same-origin', headers: { ...(opt.headers || {}), ...(k ? { 'X-Lan-Key': k } : {}) } });
+  // 返事が来ないまま待ち続けないように（読むだけ15秒、送るとき120秒）
+  const ac = window.AbortController ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), opt.method === 'POST' ? 120000 : 15000);
+  let r; try { r = await fetch('../' + path, { ...opt, ...(ac ? { signal: ac.signal } : {}), cache: 'no-store', credentials: 'same-origin', headers: { ...(opt.headers || {}), ...(k ? { 'X-Lan-Key': k } : {}) } }); }
+  catch (e) { throw (e && e.name === 'AbortError') ? new Error('Macから返事がありません（時間切れ）') : e; }
+  finally { if (tm) clearTimeout(tm); }
   let j = null; try { j = await r.json(); } catch (e) {}
   if (r.status === 403) throw Object.assign(new Error('Macに断られました。MacのQRコードから開き直してください'), { stop: true });
   if (!r.ok || !j || !j.ok) throw Object.assign(new Error((j && j.error) || ('Macの返事がおかしいです（' + r.status + '）')), { stop: r.status === 400 });
