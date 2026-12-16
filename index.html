@@ -92,7 +92,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-7</p>
+  <p class="note" style="text-align:center">版 12/16-9</p>
 </main>
 
 <!-- 送った記録 -->
@@ -366,8 +366,30 @@ let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
 const vEl = k => document.querySelector(`#vehFields [name="${k}"]`);
 const newUid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
 const vehLabel = v => [v.data.chassis_no || '（車台番号まだ）', v.data.car_name, v.data.model_code].filter(Boolean).join('　');
-const saveVehicles = async () => { try { await Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]); } catch (e) {
-  console.warn('save retry', e); for (const v of vehicles) v.refs = await freshAll(v.refs); await Promise.all([kvSet('vehicles', vehicles), kvSet('curVehicle', curVehicle)]); } };
+// 車両の写真（車検証など）は車両ごとに別にしまう。前は全部の車両の写真を毎回まとめてしまい直していたため、
+// 車両が増えると大きすぎて iPhone で「保存できませんでした」になった（12/16）。直した車両の写真だけしまう
+const vrefSaved = new Map();   // uid → しまった時の写真の配列
+const vrefKey = uid => 'vrefs:' + uid;
+async function saveVehRefs(v) {
+  if (vrefSaved.get(v.uid) === v.refs) return;
+  try { await kvSet(vrefKey(v.uid), v.refs || []); }
+  catch (e) { console.warn('save retry', e); v.refs = await freshAll(v.refs); await kvSet(vrefKey(v.uid), v.refs); }
+  vrefSaved.set(v.uid, v.refs);
+}
+const saveVehicles = async () => {
+  for (const v of vehicles) await saveVehRefs(v);
+  await kvSet('vehicles', vehicles.map(v => { const { refs, ...rest } = v; return { ...rest, refsSep: true, nrefs: (refs || []).length }; }));
+  await kvSet('curVehicle', curVehicle);
+  for (const uid of [...vrefSaved.keys()]) if (!vehicles.some(v => v.uid === uid)) { vrefSaved.delete(uid); tx('kv', 'readwrite', s => s.delete(vrefKey(uid))).catch(() => {}); }   // 消した車両の写真
+};
+async function loadVehicles() {
+  const list = (await kvGet('vehicles')) || [];
+  for (const v of list) {
+    if (v.refsSep) { v.refs = (await kvGet(vrefKey(v.uid))) || []; vrefSaved.set(v.uid, v.refs); delete v.refsSep; delete v.nrefs; }
+    else v.refs = v.refs || [];   // 前のしまい方：次に保存するとき車両ごとに分けてしまい直す
+  }
+  return list;
+}
 function fillVehSelect(sel, value) {
   sel.innerHTML = '<option value="">― 車両なし（部品ごとに入力）―</option>' + vehicles.map(v => `<option value="${v.uid}">${vehLabel(v).replace(/</g, '&lt;')}</option>`).join('');
   sel.value = vehicles.some(v => v.uid === value) ? value : '';
@@ -1159,7 +1181,7 @@ $('#candFile').onchange = async e => {
   } catch (er) { alert('候補ファイルを読み込めませんでした。\n' + (er && er.message || er)); }
 };
 
-(async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = (await kvGet('vehicles')) || []; curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
+(async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
 if (DIRECT) {
   $('#directCard').classList.remove('hidden'); $('#airNote').classList.add('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
   syncNow();
