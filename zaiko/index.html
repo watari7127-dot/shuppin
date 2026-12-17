@@ -78,7 +78,8 @@ const LABELS = {no:'管理番号',item_type:'区分',part_name:'部品名',maker
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen = n => n != null ? Number(n).toLocaleString() + '円<small style="font-size:12px;font-weight:normal">（税込）</small>' : '価格はお問い合わせください';
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '').replace(/ロワ/g, 'ロア')
-  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/ヴ/g, 'ゔ').replace(/ろわ/g, 'ろあ');   // カタカナ→ひらがな（キーボードの🎤で「どあ」と入っても「ドア」が見つかる）  // ロワアーム・ロアーアームも「ロアアーム」で見つかる
+  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/ヴ/g, 'ゔ').replace(/ろわ/g, 'ろあ')
+  .replace(/部品とり/g, '部品取').replace(/取り/g, '取');   // 送り仮名のゆれ：音声で「部品取車」「取外し」と入っても「部品取り車」「取り外し」が見つかる   // カタカナ→ひらがな（キーボードの🎤で「どあ」と入っても「ドア」が見つかる）  // ロワアーム・ロアーアームも「ロアアーム」で見つかる
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
 // 「アルトドア」のようにスペースなしで続けて言っても、在庫にある車名・メーカー・型式・部品名で区切って「アルト ドア」として探す
 const itemHay = i => norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
@@ -111,7 +112,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797384436';
+const PAGE_VER = '1797543902';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
