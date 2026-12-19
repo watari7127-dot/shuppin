@@ -41,6 +41,8 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .voice{border:2px solid #7b3fc4;background:#faf6ff}.voice .big{margin:0 0 6px}.voice .rec{background:#c62828;color:#fff;border-color:#c62828;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}.voice textarea{font-size:15px}.voice .vok{color:#4a1f80;font-size:13px;margin:6px 0 0;line-height:1.6}
 .dup{background:#fde8e8;border:2px solid #c62828;color:#8a1010;padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.5}.dup button{margin-top:6px;width:100%}
+.stk-ph{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.stk-ph span{position:relative}.stk-ph img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.stk-ph button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;border-radius:11px;background:#c62828;color:#fff;border:0;font-size:12px}
+.stk-h img{width:48px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 auto}
 .stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
 .stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
 .stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
@@ -101,7 +103,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/19-1（在庫数）</p>
+  <p class="note" style="text-align:center">版 12/19-2（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -120,6 +122,10 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>商品番号 <small class="note">空ならMacが自動で付けます（S0001…）</small><input id="stkCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <label>名前（仕入れ商品名）<input id="stkName" autocomplete="off"></label>
     <div class="row"><label>数（個）<input id="stkQty" inputmode="numeric" autocomplete="off"></label><label class="stk-newonly">売値 1個・税抜 <small class="note">なくてOK</small><input id="stkUnit" inputmode="numeric" autocomplete="off"></label></div>
+    <p class="note" style="margin:8px 0 2px">📷 見本の写真（なくてもOK）</p>
+    <div class="row"><button type="button" id="stkCam">📷 撮る</button><button type="button" id="stkLib">🖼 写真から選ぶ</button></div>
+    <input type="file" id="stkFileCam" accept="image/*" capture="environment" class="hidden"><input type="file" id="stkFileLib" accept="image/*" multiple class="hidden">
+    <div class="stk-ph" id="stkPh"></div>
     <div id="stkRows" class="hidden"><p class="note" style="margin:6px 0 2px">1個ずつの値段とキズ（わからなければ空でOK。あとで直せます）</p><div id="stkRowList"></div></div>
     <div class="row" style="margin-top:8px"><button type="button" id="stkNewCancel">やめる</button><button type="button" class="primary" id="stkNewSave">登録する</button></div>
   </div>
@@ -1286,7 +1292,7 @@ function stockView() {
       const ex = o.code && list.find(p => p.code.toUpperCase() === hwS(o.code).toUpperCase());
       const kids = o.kind === 'used' ? Array.from({ length: Math.min(o.qty, 100) }, (_, i) => ({ code: '', price: toNum((o.rows[i] || {}).p) || (o.unit || null), cond: (o.rows[i] || {}).c || '中古', newk: 1 })) : [];
       if (ex) { if (o.kind === 'used') ex.kids.push(...kids); else { ex.qty += o.qty; ex.free += o.qty; } ex.pend++; }
-      else list.unshift({ code: o.code || '', ref: o.code ? '' : o.uid, name: o.name, cat: o.cat, qty: o.kind === 'used' ? 0 : o.qty, free: o.kind === 'used' ? 0 : o.qty, unit: o.unit || null, kids, pend: 1, isNew: 1 });
+      else list.unshift({ photo: (o.photos || [])[0] || '', code: o.code || '', ref: o.code ? '' : o.uid, name: o.name, cat: o.cat, qty: o.kind === 'used' ? 0 : o.qty, free: o.kind === 'used' ? 0 : o.qty, unit: o.unit || null, kids, pend: 1, isNew: 1 });
       continue;
     }
     const p = find(o); if (!p) continue; p.pend++;
@@ -1294,13 +1300,14 @@ function stockView() {
     else if (o.op === 'sell' && !o.child) { p.qty -= o.qty; p.free -= o.qty; }
     else if (o.op === 'sell') p.kids = p.kids.filter(k => k.code !== o.code);
     else if (o.op === 'child') p.kids.filter(k => k.code === o.code).forEach(k => { if ('p' in o) k.price = toNum(o.p) === '' ? null : toNum(o.p); if ('c' in o) k.cond = o.c; });
+    else if (o.op === 'photo') { if (!p.photo) p.photo = o.photos[0]; }
     else if (o.op === 'add_children') p.kids.push(...o.rows.map(r => ({ code: '', price: toNum(r.p) || null, cond: r.c || '中古', newk: 1 })));
   }
   return list;
 }
 const opLabel = o => o.code || ((stockOpsL.find(x => x.uid === o.ref) || {}).name || '（登録した商品）');
 const opDesc = o => o.op === 'register' ? `登録：${o.name}（${o.kind === 'used' ? '1個ずつ' : '新品'}）${o.qty}個` : o.op === 'buy' ? `仕入れ：${opLabel(o)} ＋${o.qty}個`
-  : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
+  : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : o.op === 'photo' ? `見本の写真：${opLabel(o)} ${o.photos.length}枚` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
 function renderStock() {
   const box = $('#stkList'), q = hwS($('#stkQ').value).toUpperCase(), list = stockView();
   // まだ送っていない・Mac反映待ち・反映できなかった操作
@@ -1321,14 +1328,15 @@ function renderStock() {
   for (const p of shown) {
     const key = p.code || 'ref:' + p.ref, used = p.kids.length > 0 && p.qty <= 0, el = document.createElement('div'); el.className = 'card stk';
     const qtxt = used ? `${p.kids.length}<small>個</small>` : `${p.free}<small>個${p.free !== p.qty ? `（予約${p.qty - p.free}）` : ''}</small>`;
-    el.innerHTML = `<div class="stk-h"><div class="nm">${p.code ? `<span class="stk-code">${escL(p.code)}</span>` : '<span class="stk-code" style="background:#999">番号はMacで</span>'}<b>${escL(p.name)}</b>${p.cat ? ` <small>${escL(p.cat)}</small>` : ''}${p.pend ? ' <span class="stk-wait">⏳反映待ちあり</span>' : ''}</div><div class="q">${qtxt}</div></div>`;
+    const pimg = p.photo || '';
+    el.innerHTML = `<div class="stk-h">${pimg ? `<img src="${escL(pimg)}" alt="">` : ''}<div class="nm">${p.code ? `<span class="stk-code">${escL(p.code)}</span>` : '<span class="stk-code" style="background:#999">番号はMacで</span>'}<b>${escL(p.name)}</b>${p.cat ? ` <small>${escL(p.cat)}</small>` : ''}${p.pend ? ' <span class="stk-wait">⏳反映待ちあり</span>' : ''}</div><div class="q">${qtxt}</div></div>`;
     el.querySelector('.stk-h').onclick = () => { stockOpen = stockOpen === key ? '' : key; renderStock(); };
     if (stockOpen === key) {
       const d = document.createElement('div'); d.className = 'stk-d'; const tgt = p.code ? { code: p.code } : { ref: p.ref };
       d.innerHTML = (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
         <div class="row"><input class="n" inputmode="numeric" placeholder="数" style="flex:0 0 5em"><button type="button" class="buy">＋ 仕入れた</button><button type="button" class="sell">− 売れた</button></div>` : '')
         + (p.kids.length ? `<p class="note" style="margin:10px 0 0">1個ずつ（中古） ${p.kids.length}個</p>` + p.kids.map((k, i) => `<div class="stk-kid" data-i="${i}"><b>${escL(k.code || '（番号はMacで）')}</b><span>${yenS(k.price)} ${escL(k.cond)}${k.rsv ? ' <span class="stk-wait">予約中</span>' : ''}</span><span></span>${k.code ? `<div class="ops"><button type="button" class="ksell">売れた</button><button type="button" class="kedit">値段・キズを直す</button></div>` : ''}</div>`).join('') : '')
-        + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button>`;
+        + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button><button type="button" class="addph" style="margin-top:8px;width:100%">📷 見本の写真を足す</button><input type="file" accept="image/*" multiple class="hidden phin">`;
       const n = () => { const v = toNum(d.querySelector('.n').value); if (!v) { alert('数を入れてください'); return 0; } return v; };
       if (!used) {
         d.querySelector('.buy').onclick = () => { const v = n(); if (v) addStockOp({ op: 'buy', ...tgt, qty: v }, `${p.name} を ${v}個 仕入れました`); };
@@ -1342,6 +1350,8 @@ function renderStock() {
           addStockOp({ op: 'child', code: k.code, p: hwS(pr), c: c.trim() }, `${k.code} を直しました`);
         };
       });
+      d.querySelector('.addph').onclick = () => d.querySelector('.phin').click();
+      d.querySelector('.phin').onchange = async e => { toast('写真を入れています…'); const ph = await stkPhotosFrom(e.target); if (ph.length) addStockOp({ op: 'photo', ...tgt, photos: ph }, `${p.name} に見本の写真を${ph.length}枚足しました`); };
       d.querySelector('.addk').onclick = () => {
         const v = toNum(prompt(`${p.name} に中古を何個足しますか？`, '1') || ''); if (!v) return;
         const rows = []; for (let i = 0; i < Math.min(v, 50); i++) { const pr = prompt(`${i + 1}個目の値段（税抜・円）\nわからなければ空のままOK`, ''); if (pr === null) return; const c = prompt(`${i + 1}個目のキズ・状態（空でOK）`, ''); if (c === null) return; rows.push({ p: hwS(pr), c: c.trim() }); }
@@ -1382,10 +1392,19 @@ $('#stkNewSave').onclick = async () => {
   if (!name && !code) { alert('名前を入れてください'); return; }
   if (!qty) { alert('数を入れてください'); return; }
   const rows = [...document.querySelectorAll('#stkRowList .stk-rw')].map(r => ({ p: hwS(r.querySelector('.p').value), c: r.querySelector('.c').value.trim() }));
-  await addStockOp({ op: 'register', kind, code, name, cat: $('#stkCat').value.trim(), qty, unit: kind === 'new' ? (toNum($('#stkUnit').value) || '') : '', rows: kind === 'used' ? rows : [] }, `${name || code} を${qty}個 登録しました`);
+  await addStockOp({ op: 'register', kind, code, name, cat: $('#stkCat').value.trim(), qty, unit: kind === 'new' ? (toNum($('#stkUnit').value) || '') : '', rows: kind === 'used' ? rows : [], photos: stkNewPh.slice() }, `${name || code} を${qty}個 登録しました`);
+  stkNewPh = []; stkPhDraw();
   ['#stkName', '#stkQty', '#stkUnit', '#stkCode'].forEach(s => $(s).value = ''); stkRowsDraw(); $('#stkNew').classList.add('hidden');
 };
 // Macに送る形（AirDrop・Mac直送どちらも）。まだMacで反映されていないものは何度送っても二重にならない
+// 見本の写真（文字にして操作に入れる。AirDropのファイルにもそのまま入る）
+const blobToData = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(''); r.readAsDataURL(b); });
+async function stkPhotosFrom(input) { const out = []; for (const f of [...input.files].slice(0, 10)) { const d = await blobToData(await shrink(f, 1600, 0.85)); if (d) out.push(d); } input.value = ''; return out; }
+let stkNewPh = [];
+function stkPhDraw() { const b = $('#stkPh'); b.innerHTML = stkNewPh.map((d, i) => `<span><img src="${d}"><button type="button" data-i="${i}">✕</button></span>`).join('');
+  b.querySelectorAll('button').forEach(x => x.onclick = () => { stkNewPh.splice(+x.dataset.i, 1); stkPhDraw(); }); }
+$('#stkCam').onclick = () => openCam('#stkFileCam'); $('#stkLib').onclick = () => $('#stkFileLib').click();
+$('#stkFileCam').onchange = $('#stkFileLib').onchange = async e => { toast('写真を入れています…'); stkNewPh.push(...await stkPhotosFrom(e.target)); stkPhDraw(); };
 const stockOpsToSend = all => stockOpsL.filter(o => !o.err && (all || !o.sent)).map(({ sent, err, at, ...o }) => o);
 
 (async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); await loadStockOps(); })();
