@@ -41,6 +41,13 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .voice{border:2px solid #7b3fc4;background:#faf6ff}.voice .big{margin:0 0 6px}.voice .rec{background:#c62828;color:#fff;border-color:#c62828;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}.voice textarea{font-size:15px}.voice .vok{color:#4a1f80;font-size:13px;margin:6px 0 0;line-height:1.6}
 .dup{background:#fde8e8;border:2px solid #c62828;color:#8a1010;padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.5}.dup button{margin-top:6px;width:100%}
+.stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
+.stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
+.stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
+.stk-kid{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #eee;font-size:15px}.stk-kid .ops{grid-column:1/-1;display:flex;gap:6px}.stk-kid .ops>*{flex:1}
+.stk-kind{display:flex;flex-direction:column;gap:4px;margin:8px 0}.stk-kind label{display:flex;align-items:center;gap:8px;font-size:16px;margin:0}.stk-kind input{width:auto;margin:0}
+.stk-rw{display:flex;gap:6px;margin:4px 0;align-items:center}.stk-rw b{width:2em;text-align:right;font-size:13px;color:#777}.stk-rw input{margin:0}
+.stk-pend{border:2px solid #b26a00;background:#fff8e6}.stk-pend li{margin:4px 0}.stk-pend button{padding:2px 8px;font-size:13px;margin-left:6px}
 ::placeholder{color:#b8b8b8;font-style:italic;opacity:1}
 </style></head>
 <body>
@@ -76,6 +83,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <button class="big" id="btnSyncNow" style="margin-bottom:0">今すぐMacに送る（<span id="cntWait">0</span>件待ち）</button>
   </div>
   <button class="big primary" id="btnNew">＋ 部品を入力する</button>
+  <button class="big" id="btnStock" type="button" style="background:#fff8e1;border:2px solid #f0c96a">📦 在庫数（まとめて仕入れた商品）<span id="stkWaitBadge"></span></button>
   <div id="list"></div>
   <button class="big" id="btnLog">📜 送った記録を見る（スマホから消した分も）</button>
   <div class="card" id="airdropCard">
@@ -93,7 +101,29 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/16-13</p>
+  <p class="note" style="text-align:center">版 12/19-1（在庫数）</p>
+</main>
+
+<!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
+<main id="vStock" class="hidden">
+  <div class="card stk-pend hidden" id="stkPend"></div>
+  <div class="card">
+    <input type="search" id="stkQ" placeholder="🔍 商品番号・名前・種類で探す（S0001 など）">
+    <p class="note" id="stkNote" style="margin:6px 0 0"></p>
+    <div class="row" style="margin-top:8px"><button type="button" id="stkReload">🔄 最新にする</button><button type="button" class="primary" id="stkNewBtn">＋ 新しく登録</button></div>
+    <button type="button" class="hidden" id="stkMac" style="margin-top:8px;width:100%" onclick="location.href='/stock.php'">💻 Macの在庫画面を開く（予約・領収書はこちら）</button>
+  </div>
+  <div class="card hidden" id="stkNew" style="border:2px solid #f0c96a;background:#fffdf5">
+    <b>＋ 新しく登録</b>
+    <div class="stk-kind"><label><input type="radio" name="stkKind" value="new" checked> まとめて同じ新品（数で管理）</label><label><input type="radio" name="stkKind" value="used"> 1個ずつ（中古・一山買い）</label></div>
+    <label>種類（例：ダイナモ・電装品）<input id="stkCat" list="stkCats" autocomplete="off"></label><datalist id="stkCats"></datalist>
+    <label>商品番号 <small class="note">空ならMacが自動で付けます（S0001…）</small><input id="stkCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label>名前（仕入れ商品名）<input id="stkName" autocomplete="off"></label>
+    <div class="row"><label>数（個）<input id="stkQty" inputmode="numeric" autocomplete="off"></label><label class="stk-newonly">売値 1個・税抜 <small class="note">なくてOK</small><input id="stkUnit" inputmode="numeric" autocomplete="off"></label></div>
+    <div id="stkRows" class="hidden"><p class="note" style="margin:6px 0 2px">1個ずつの値段とキズ（わからなければ空でOK。あとで直せます）</p><div id="stkRowList"></div></div>
+    <div class="row" style="margin-top:8px"><button type="button" id="stkNewCancel">やめる</button><button type="button" class="primary" id="stkNewSave">登録する</button></div>
+  </div>
+  <div id="stkList"></div>
 </main>
 
 <!-- 送った記録 -->
@@ -211,6 +241,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 <script>
 // Macの出品管理表（http://〜:8000/mobile/）から開いたときは「Mac直送」。GitHub（https）から開いたときは今まで通り
 const DIRECT = location.protocol === 'http:';
+let stockSnap = null, stockOpsL = [], stockOpen = '', stockLoaded = false;   // 📦 在庫数（下の方）
 if (DIRECT) {
   const k = new URLSearchParams(location.search).get('key'); if (k) localStorage.setItem('lan_key', k);
   // ホーム画面に追加したとき、合言葉つきのこのアドレスで開くように
@@ -373,10 +404,10 @@ $('#fileLib').onchange = e => pick(e.target, addFiles);
 
 // ---- 画面切り替え ----
 let editing = null;
-function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle'); $('#vLog').classList.toggle('hidden', v !== 'log');
+function show(v) { $('#vList').classList.toggle('hidden', v !== 'list'); $('#vEdit').classList.toggle('hidden', v !== 'edit'); $('#vVehicle').classList.toggle('hidden', v !== 'vehicle'); $('#vLog').classList.toggle('hidden', v !== 'log'); $('#vStock').classList.toggle('hidden', v !== 'stock');
   // 車両の欄（メーカー〜走行距離）は、部品画面と車両画面で同じものを使い回す
   if (v === 'vehicle') $('#vehFieldsHome').appendChild($('#vehFields')); else if (v === 'edit') $('#vehFieldsCard').appendChild($('#vehFields'));
-  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? (DIRECT ? 'Mac直送' : '出品入力') : v === 'vehicle' ? '車両' : v === 'log' ? '送った記録' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
+  $('#btnBack').classList.toggle('hidden', v === 'list'); $('#htitle').textContent = v === 'list' ? (DIRECT ? 'Mac直送' : '出品入力') : v === 'vehicle' ? '車両' : v === 'log' ? '送った記録' : v === 'stock' ? '📦 在庫数' : (editing ? '部品の編集' : '部品を入力'); window.scrollTo(0, 0); }
 
 // ---- 車両（車台番号ごと）----
 let vehicles = [], curVehicle = '', editingVeh = null, vrefs = [];
@@ -542,7 +573,7 @@ $('#f').elements.item_type.addEventListener('change', e => { const no = e.target
   if (no) $('#itemVehicle').value = ''; $('#itemVehicle').disabled = no; applyItemVehicle(); });
 async function renderList() {
   const items = (await allItems()).sort((a, b) => b.created - a.created);
-  $('#cntNew').textContent = $('#cntWait').textContent = $('#netWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => !v.sent).length;
+  $('#cntNew').textContent = $('#cntWait').textContent = $('#netWait').textContent = items.filter(i => !i.sent).length + vehicles.filter(v => !v.sent).length + stockOpsL.filter(o => !o.sent).length;
   const box = $('#list'); box.innerHTML = items.length ? '' : '<p class="note">まだ入力がありません。</p>';
   for (const it of items) {
     const d = it.data, el = document.createElement('div'); el.className = 'card item';
@@ -985,9 +1016,11 @@ async function payloadFor(items, extraVehicles = []) {
 async function exportItems(all) {
   const items = (await allItems()).filter(i => all || !i.sent);
   const vs = vehicles.filter(v => all || !v.sent);   // 登録・直した車両も送る（車台番号などをあとから入れたとき）
-  if (!items.length && !vs.length) { toast('送るものがありません'); return; }
+  const sops = stockOpsToSend(all), sopsU = stockOpsL.filter(o => !o.err && !o.sent).map(o => o.uid);
+  if (!items.length && !vs.length && !sops.length) { toast('送るものがありません'); return; }
   toast('ファイルを作っています…');
   const out = await payloadFor(items, vs);
+  if (sops.length) out.stock_ops = sops;   // 📦 在庫数の入力
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const name = `出品データ_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
@@ -995,7 +1028,7 @@ async function exportItems(all) {
   // そこで、できあがってからもう一度押してもらうボタンを出す（押した瞬間に共有画面を開く）
   const ok = await new Promise(done => {
     const v = document.createElement('div'); v.className = 'viewer'; v.style.flexDirection = 'column'; v.style.gap = '14px'; v.style.padding = '20px';
-    v.innerHTML = `<div style="color:#fff;font-size:17px;text-align:center;line-height:1.6">送るファイルができました<br><small>${items.length ? items.length + '件' : ''}${vs.length ? (items.length ? '・' : '') + '車両' + vs.length + '台' : ''}（${(file.size / 1048576).toFixed(1)}MB）</small></div>
+    v.innerHTML = `<div style="color:#fff;font-size:17px;text-align:center;line-height:1.6">送るファイルができました<br><small>${[items.length ? items.length + '件' : '', vs.length ? '車両' + vs.length + '台' : '', sops.length ? '在庫の入力' + sops.length + '件' : ''].filter(Boolean).join('・')}（${(file.size / 1048576).toFixed(1)}MB）</small></div>
       <button type="button" class="big primary" style="max-width:420px;width:100%;font-size:20px">📤 押して AirDrop で送る</button>
       <button type="button" class="big" style="max-width:420px;width:100%">やめる</button>`;
     const [bs, bc] = v.querySelectorAll('button');
@@ -1012,9 +1045,10 @@ async function exportItems(all) {
     document.body.appendChild(v);
   });
   if (!ok) return;
-  if (confirm(`${items.length ? items.length + '件' : ''}${vs.length ? (items.length ? '・' : '') + '車両' + vs.length + '台' : ''}をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
+  if (confirm(`${[items.length ? items.length + '件' : '', vs.length ? '車両' + vs.length + '台' : '', sops.length ? '在庫の入力' + sops.length + '件' : ''].filter(Boolean).join('・')}をMacに送れましたか？\n「OK」を押すと「送信済み」の印を付けます。`)) {
     for (const it of items) await putItem({ ...it, sent: true });
-    vs.forEach(v => v.sent = true); await saveVehicles(); renderList();
+    vs.forEach(v => v.sent = true); await saveVehicles();
+    stockOpsL.forEach(o => { if (sopsU.includes(o.uid)) o.sent = true; }); await saveStockOps(); renderList();
   }
 }
 // ---- Mac直送（テザリング・同じWi‑Fiで、Macの出品管理表から開いたとき）----
@@ -1051,6 +1085,16 @@ async function syncNow(manual) {
     for (const v of vehicles.filter(v => !v.sent)) {
       await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await payloadFor([], [v])) });
       v.sent = true; await saveVehicles(); done++;
+    }
+    // 📦 在庫数の入力（登録・仕入れ・売れた・値段直し）
+    const sops = stockOpsToSend(false);
+    if (sops.length) {
+      const res = await macFetch('sync.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'shuppin-mobile', version: 2, vehicles: [], items: [], stock_ops: sops }) });
+      const ids = sops.map(o => o.uid); stockOpsL.forEach(o => { if (ids.includes(o.uid)) o.sent = true; });
+      settleStockOps(res.stock || {}); await saveStockOps(); done += sops.length;
+      const bad = stockOpsL.filter(o => o.err && ids.includes(o.uid));
+      if (bad.length) alert('⚠️ 在庫の入力でMacに反映できなかったものがあります。\n' + bad.map(o => opDesc(o) + '：' + o.err).join('\n'));
+      if (!$('#vStock').classList.contains('hidden')) { await loadStock(true); renderStock(); }
     }
     const items = (await allItems()).filter(i => !i.sent && !i.dup).sort((a, b) => a.created - b.created);
     for (const it of items) {
@@ -1202,7 +1246,149 @@ $('#candFile').onchange = async e => {
   } catch (er) { alert('候補ファイルを読み込めませんでした。\n' + (er && er.message || er)); }
 };
 
-(async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); })();
+// ---- 📦 在庫数（まとめて仕入れた商品・一山買いの中古）----
+// iPhoneでは「操作」（登録・仕入れ・売れた・値段直し）をためて、AirDrop／Mac直送でMacに送る。Macが同じ操作を2回しないように uid を付ける
+const opUid = () => 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const hwS = x => String(x ?? '').normalize('NFKC').trim();
+const toNum = x => { const t = hwS(x).replace(/[^\d]/g, ''); return t === '' ? '' : parseInt(t, 10); };
+const yenS = n => (n === null || n === '' || n === undefined) ? '値段なし' : Number(n).toLocaleString() + '円';
+const stockUnsent = () => stockOpsL.filter(o => !o.sent).length;
+async function loadStockOps() { stockOpsL = (await kvGet('stockOps')) || []; if (!stockSnap) stockSnap = (await kvGet('stockSnap')) || null; updStockBadge(); }
+async function saveStockOps() { await kvSet('stockOps', stockOpsL); updStockBadge(); }
+function updStockBadge() { const n = stockUnsent(); $('#stkWaitBadge').textContent = n ? `（未送信 ${n}件）` : ''; renderList(); }
+// Macで反映が終わった操作を片付ける（⚠️で反映できなかったものは残して知らせる）
+function settleStockOps(done) {
+  let ch = false;
+  stockOpsL = stockOpsL.filter(o => { const r = done[o.uid]; if (r === undefined) return true; ch = true; if (String(r).startsWith('⚠')) { o.err = r; o.sent = true; return true; } return false; });
+  return ch;
+}
+async function loadStock(fresh) {
+  if (!stockSnap) stockSnap = (await kvGet('stockSnap')) || null;
+  if (!fresh && stockSnap && Date.now() - (stockSnap.got || 0) < 60000) return true;
+  try {
+    let j;
+    if (DIRECT) j = await macFetch('stock.php?json=1');
+    else { const r = await fetch('zaiko/data.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); j = await r.json(); j.at = j.updated_at; }
+    if (!Array.isArray(j.stock_list)) throw new Error('Macがまだ新しい在庫の仕組みになっていません');
+    stockSnap = { list: j.stock_list, at: j.at || '', got: Date.now() };
+    await kvSet('stockSnap', stockSnap);
+    if (settleStockOps(j.stock_done || {})) await saveStockOps();
+    return true;
+  } catch (e) { return false; }
+}
+// Macの一覧に、まだ反映されていないiPhoneの操作を重ねて見せる
+function stockView() {
+  const list = ((stockSnap && stockSnap.list) || []).map(p => ({ ...p, kids: p.kids.map(k => ({ ...k })), pend: 0 }));
+  const find = o => o.ref ? list.find(p => p.ref === o.ref) : list.find(p => p.code.toUpperCase() === hwS(o.code).toUpperCase().replace(/-\d+$/, ''));
+  for (const o of stockOpsL) {
+    if (o.err) continue;
+    if (o.op === 'register') {
+      const ex = o.code && list.find(p => p.code.toUpperCase() === hwS(o.code).toUpperCase());
+      const kids = o.kind === 'used' ? Array.from({ length: Math.min(o.qty, 100) }, (_, i) => ({ code: '', price: toNum((o.rows[i] || {}).p) || (o.unit || null), cond: (o.rows[i] || {}).c || '中古', newk: 1 })) : [];
+      if (ex) { if (o.kind === 'used') ex.kids.push(...kids); else { ex.qty += o.qty; ex.free += o.qty; } ex.pend++; }
+      else list.unshift({ code: o.code || '', ref: o.code ? '' : o.uid, name: o.name, cat: o.cat, qty: o.kind === 'used' ? 0 : o.qty, free: o.kind === 'used' ? 0 : o.qty, unit: o.unit || null, kids, pend: 1, isNew: 1 });
+      continue;
+    }
+    const p = find(o); if (!p) continue; p.pend++;
+    if (o.op === 'buy') { p.qty += o.qty; p.free += o.qty; }
+    else if (o.op === 'sell' && !o.child) { p.qty -= o.qty; p.free -= o.qty; }
+    else if (o.op === 'sell') p.kids = p.kids.filter(k => k.code !== o.code);
+    else if (o.op === 'child') p.kids.filter(k => k.code === o.code).forEach(k => { if ('p' in o) k.price = toNum(o.p) === '' ? null : toNum(o.p); if ('c' in o) k.cond = o.c; });
+    else if (o.op === 'add_children') p.kids.push(...o.rows.map(r => ({ code: '', price: toNum(r.p) || null, cond: r.c || '中古', newk: 1 })));
+  }
+  return list;
+}
+const opLabel = o => o.code || ((stockOpsL.find(x => x.uid === o.ref) || {}).name || '（登録した商品）');
+const opDesc = o => o.op === 'register' ? `登録：${o.name}（${o.kind === 'used' ? '1個ずつ' : '新品'}）${o.qty}個` : o.op === 'buy' ? `仕入れ：${opLabel(o)} ＋${o.qty}個`
+  : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
+function renderStock() {
+  const box = $('#stkList'), q = hwS($('#stkQ').value).toUpperCase(), list = stockView();
+  // まだ送っていない・Mac反映待ち・反映できなかった操作
+  const pend = $('#stkPend'), un = stockOpsL.filter(o => !o.sent), wait = stockOpsL.filter(o => o.sent && !o.err), errs = stockOpsL.filter(o => o.err);
+  pend.classList.toggle('hidden', !stockOpsL.length);
+  pend.innerHTML = (un.length ? `<b>📤 まだMacに送っていない在庫の入力 ${un.length}件</b><p class="note" style="margin:4px 0">${DIRECT ? 'Macにつながると自動で送ります。' : '一覧の「まだ送っていないものをMacに送る」→ AirDrop で送ってください。'}</p><ul style="margin:4px 0;padding-left:20px">${un.map(o => `<li>${escL(opDesc(o))}<button type="button" data-cancel="${o.uid}">取り消す</button></li>`).join('')}</ul>` : '')
+    + (wait.length ? `<p class="note" style="margin:6px 0 0">⏳ 送ってMacで反映待ち ${wait.length}件（Macが取り込むと数に入ります。数分かかります）</p>` : '')
+    + errs.map(o => `<p style="margin:6px 0 0;color:#b00020">⚠️ Macで反映できませんでした：${escL(opDesc(o))}<br><small>${escL(o.err)}</small><button type="button" data-cancel="${o.uid}">消す</button></p>`).join('');
+  pend.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+    const u = b.dataset.cancel, o = stockOpsL.find(x => x.uid === u);
+    if (!o.err && !confirm(`「${opDesc(o)}」を取り消しますか？`)) return;
+    stockOpsL = stockOpsL.filter(x => x.uid !== u && x.ref !== u); await saveStockOps(); renderStock();
+  });
+  $('#stkNote').textContent = stockSnap ? `Macの在庫 ${stockSnap.at || ''} 時点${DIRECT ? '' : '（在庫カタログから）'}。${list.length}商品` : (stockLoaded ? '在庫の一覧をまだ読み込めていません。電波のある所で「🔄 最新にする」を押してください。' : '読み込んでいます…');
+  $('#stkCats').innerHTML = [...new Set(list.map(p => p.cat).filter(Boolean))].map(c => `<option value="${escL(c)}">`).join('');
+  const shown = list.filter(p => !q || (p.code + ' ' + p.name + ' ' + p.cat + ' ' + p.kids.map(k => k.code).join(' ')).normalize('NFKC').toUpperCase().includes(q));
+  box.innerHTML = shown.length ? '' : `<p class="note" style="margin:10px 4px">${q ? '見つかりません' : 'まだ在庫の商品がありません。「＋ 新しく登録」から入れてください。'}</p>`;
+  for (const p of shown) {
+    const key = p.code || 'ref:' + p.ref, used = p.kids.length > 0 && p.qty <= 0, el = document.createElement('div'); el.className = 'card stk';
+    const qtxt = used ? `${p.kids.length}<small>個</small>` : `${p.free}<small>個${p.free !== p.qty ? `（予約${p.qty - p.free}）` : ''}</small>`;
+    el.innerHTML = `<div class="stk-h"><div class="nm">${p.code ? `<span class="stk-code">${escL(p.code)}</span>` : '<span class="stk-code" style="background:#999">番号はMacで</span>'}<b>${escL(p.name)}</b>${p.cat ? ` <small>${escL(p.cat)}</small>` : ''}${p.pend ? ' <span class="stk-wait">⏳反映待ちあり</span>' : ''}</div><div class="q">${qtxt}</div></div>`;
+    el.querySelector('.stk-h').onclick = () => { stockOpen = stockOpen === key ? '' : key; renderStock(); };
+    if (stockOpen === key) {
+      const d = document.createElement('div'); d.className = 'stk-d'; const tgt = p.code ? { code: p.code } : { ref: p.ref };
+      d.innerHTML = (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
+        <div class="row"><input class="n" inputmode="numeric" placeholder="数" style="flex:0 0 5em"><button type="button" class="buy">＋ 仕入れた</button><button type="button" class="sell">− 売れた</button></div>` : '')
+        + (p.kids.length ? `<p class="note" style="margin:10px 0 0">1個ずつ（中古） ${p.kids.length}個</p>` + p.kids.map((k, i) => `<div class="stk-kid" data-i="${i}"><b>${escL(k.code || '（番号はMacで）')}</b><span>${yenS(k.price)} ${escL(k.cond)}${k.rsv ? ' <span class="stk-wait">予約中</span>' : ''}</span><span></span>${k.code ? `<div class="ops"><button type="button" class="ksell">売れた</button><button type="button" class="kedit">値段・キズを直す</button></div>` : ''}</div>`).join('') : '')
+        + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button>`;
+      const n = () => { const v = toNum(d.querySelector('.n').value); if (!v) { alert('数を入れてください'); return 0; } return v; };
+      if (!used) {
+        d.querySelector('.buy').onclick = () => { const v = n(); if (v) addStockOp({ op: 'buy', ...tgt, qty: v }, `${p.name} を ${v}個 仕入れました`); };
+        d.querySelector('.sell').onclick = () => { const v = n(); if (!v) return; if (v > p.free) { alert(`在庫は${p.free}個です（予約の分は売れません）`); return; } addStockOp({ op: 'sell', ...tgt, qty: v }, `${p.name} を ${v}個 売りました（残り${p.free - v}個）`); };
+      }
+      d.querySelectorAll('.stk-kid').forEach(r => { const k = p.kids[+r.dataset.i]; if (!k.code) return;
+        r.querySelector('.ksell').onclick = () => { if (k.rsv && !confirm('予約中の商品です。売れたことにしますか？')) return; if (confirm(`${k.code}（${yenS(k.price)}）が売れたことにしますか？`)) addStockOp({ op: 'sell', child: 1, code: k.code }, `${k.code} を売れたにしました`); };
+        r.querySelector('.kedit').onclick = () => {
+          const pr = prompt(`${k.code} の値段（税抜・円）\n空にすると「値段なし」`, k.price ?? ''); if (pr === null) return;
+          const c = prompt(`${k.code} のキズ・状態`, k.cond || ''); if (c === null) return;
+          addStockOp({ op: 'child', code: k.code, p: hwS(pr), c: c.trim() }, `${k.code} を直しました`);
+        };
+      });
+      d.querySelector('.addk').onclick = () => {
+        const v = toNum(prompt(`${p.name} に中古を何個足しますか？`, '1') || ''); if (!v) return;
+        const rows = []; for (let i = 0; i < Math.min(v, 50); i++) { const pr = prompt(`${i + 1}個目の値段（税抜・円）\nわからなければ空のままOK`, ''); if (pr === null) return; const c = prompt(`${i + 1}個目のキズ・状態（空でOK）`, ''); if (c === null) return; rows.push({ p: hwS(pr), c: c.trim() }); }
+        addStockOp({ op: 'add_children', ...tgt, rows }, `${p.name} に中古を${rows.length}個足しました`);
+      };
+      el.appendChild(d);
+    }
+    box.appendChild(el);
+  }
+}
+async function addStockOp(o, msg) {
+  stockOpsL.push({ uid: opUid(), at: Date.now(), ...o }); await saveStockOps(); renderStock();
+  toast('📦 ' + msg + (DIRECT ? '' : '（Macに送ると反映）'));
+  if (DIRECT) syncNow();
+}
+async function openStock() {
+  show('stock'); $('#stkMac').classList.toggle('hidden', !DIRECT); renderStock();
+  const ok = await loadStock(true); stockLoaded = true; renderStock();
+  if (!ok) toast(DIRECT ? 'Macから在庫を読めませんでした（前に読んだ一覧を出しています）' : '電波がないため、前に読んだ一覧を出しています');
+}
+$('#btnStock').onclick = openStock;
+$('#stkQ').oninput = renderStock;
+$('#stkReload').onclick = async () => { toast('読み込んでいます…'); const ok = await loadStock(true); renderStock(); toast(ok ? '✓ 最新にしました' : '読み込めませんでした（電波を確認してください）'); };
+// 新しく登録
+const stkKind = () => (document.querySelector('input[name=stkKind]:checked') || {}).value || 'new';
+function stkRowsDraw() {
+  const used = stkKind() === 'used', q = Math.min(toNum($('#stkQty').value) || 0, 50), box = $('#stkRowList');
+  $('#stkRows').classList.toggle('hidden', !used || !q); document.querySelectorAll('.stk-newonly').forEach(e => e.classList.toggle('hidden', used));
+  const old = [...box.querySelectorAll('.stk-rw')].map(r => [r.querySelector('.p').value, r.querySelector('.c').value]);
+  box.innerHTML = Array.from({ length: used ? q : 0 }, (_, i) => `<div class="stk-rw"><b>${i + 1}</b><input class="p" inputmode="numeric" placeholder="値段（円）" value="${escL((old[i] || [])[0] || '')}"><input class="c" placeholder="キズ・状態" value="${escL((old[i] || [])[1] || '')}"></div>`).join('');
+}
+document.querySelectorAll('input[name=stkKind]').forEach(r => r.onchange = stkRowsDraw);
+$('#stkQty').oninput = stkRowsDraw;
+$('#stkNewBtn').onclick = () => { $('#stkNew').classList.remove('hidden'); stkRowsDraw(); $('#stkNew').scrollIntoView({ behavior: 'smooth' }); };
+$('#stkNewCancel').onclick = () => $('#stkNew').classList.add('hidden');
+$('#stkNewSave').onclick = async () => {
+  const kind = stkKind(), name = $('#stkName').value.trim(), qty = toNum($('#stkQty').value), code = hwS($('#stkCode').value).toUpperCase();
+  if (!name && !code) { alert('名前を入れてください'); return; }
+  if (!qty) { alert('数を入れてください'); return; }
+  const rows = [...document.querySelectorAll('#stkRowList .stk-rw')].map(r => ({ p: hwS(r.querySelector('.p').value), c: r.querySelector('.c').value.trim() }));
+  await addStockOp({ op: 'register', kind, code, name, cat: $('#stkCat').value.trim(), qty, unit: kind === 'new' ? (toNum($('#stkUnit').value) || '') : '', rows: kind === 'used' ? rows : [] }, `${name || code} を${qty}個 登録しました`);
+  ['#stkName', '#stkQty', '#stkUnit', '#stkCode'].forEach(s => $(s).value = ''); stkRowsDraw(); $('#stkNew').classList.add('hidden');
+};
+// Macに送る形（AirDrop・Mac直送どちらも）。まだMacで反映されていないものは何度送っても二重にならない
+const stockOpsToSend = all => stockOpsL.filter(o => !o.err && (all || !o.sent)).map(({ sent, err, at, ...o }) => o);
+
+(async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); await loadStockOps(); })();
 if (DIRECT) {
   $('#directCard').classList.remove('hidden'); $('#airNote').classList.add('hidden'); $('#airdropCard').classList.add('hidden'); $('#candCard').classList.add('hidden');
   syncNow();
