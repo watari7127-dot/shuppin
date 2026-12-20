@@ -105,7 +105,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/20-5（在庫数）</p>
+  <p class="note" style="text-align:center">版 12/20-6（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -257,7 +257,7 @@ if (DIRECT) {
   document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Mac直送';
   document.title = 'Mac直送'; document.getElementById('htitle').textContent = 'Mac直送';
 }
-const STOCK_CATS = ['ホース', 'ワイパー', 'バッテリー', '電球・バルブ', 'ヒューズ', 'フィルター', 'ベルト', 'ブレーキ部品', 'オイル・ケミカル', 'クリップ・ボルト', '電装品', 'タイヤ・ホイール', '中古部品'];   // 種類のプルダウン（よく使うもの）
+const STOCK_CATS = ['シリコンホース', 'ホース', 'ワイパー', 'バッテリー', '電球・バルブ', 'ヒューズ', 'フィルター', 'ベルト', 'ブレーキ部品', 'オイル・ケミカル', 'クリップ・ボルト', '電装品', 'タイヤ・ホイール', '中古部品'];   // 種類のプルダウン（よく使うもの）
 const VFIELDS = ['maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage'];
 const FIELDS = ['item_type','chassis_no','part_name','maker','car_name','model_code','katashiki_no','ruibetsu_no','car_year','grade','color_code','engine_code','mileage','part_numbers','condition','operation','unit_price','shipping_type','shipping_size','weight','description','memo'];
 const DEFAULTS = {
@@ -327,7 +327,7 @@ let macCands = {};
 const chKey = x => norm('chassis_no', x).replace(/[\s\-‐‑‒–—−﹣ｰ_.．]/g, '');
 const sameCh = (a, b) => !!chKey(a) && chKey(a) === chKey(b);
 async function candidates(name) {
-  if (name === 'stock_cat') return [...new Set([...((stockSnap && stockSnap.list) || []).map(p => p.cat), ...stockOpsL.filter(o => o.op === 'register').map(o => o.cat), ...STOCK_CATS].filter(Boolean))];   // 📦 在庫の種類
+  if (name === 'stock_cat') return [...new Set(['シリコンホース', ...((stockSnap && stockSnap.list) || []).map(p => p.cat), ...stockOpsL.filter(o => o.op === 'register').map(o => o.cat), ...STOCK_CATS].filter(Boolean))];   // 📦 在庫の種類
   const used = [...(await allItems()).map(i => i.data[name]), ...vehicles.map(v => v.data[name])].filter(Boolean);
   return [...new Set([...used.reverse(), ...(macCands[name] || []), ...(DEFAULTS[name] || [])])];
 }
