@@ -105,7 +105,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/20-4（在庫数）</p>
+  <p class="note" style="text-align:center">版 12/20-5（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1420,11 +1420,22 @@ const stkSpecHtml = sp => !sp ? '' : '<div class="stk-spec">'
   + (sp.note ? `<b>注意</b><p>${escL(sp.note)}</p>` : '') + '</div>';
 // 📝 商品説明の入力（モノタロウ風：シリーズ名・特長・用途・仕様の表・注意）
 const USE_CHOICES = ['ラジエーター用', 'インタークーラー用', 'エア用', 'ヒーター用', '燃料用', 'オイル用', 'バキューム用', 'ブレーキ用', 'パワステ用', 'ウォッシャー用', 'エアコン用', '汎用'];   // 用途のプルダウン
-const SPEC_TPL = { hose: ['メーカー', '品番', '形状', '内径(mm)', '外径(mm)', '長さ(m)', '材質', '最高使用圧力', '使用温度範囲', '使用流体', '色', '入数', '適合車種'], other: ['メーカー', '品番', 'サイズ', '材質', '色', '入数', '適合車種'] };
+// 仕様の値のプルダウン（シリコンホースなど、よく売られている形・サイズ）
+const SPEC_VALUES = {
+  '形状': ['ストレート', 'エルボー45°', 'エルボー90°', 'エルボー135°', 'Uターン180°', '異径ストレート（レデューサー）', '異径エルボー45°', '異径エルボー90°', 'ハンプ（クッション）', 'T字（3方向）', 'Z字（オフセット）', 'バキュームホース'],
+  '内径(mm)': ['4', '6', '8', '10', '13', '16', '19', '22', '25', '28', '32', '35', '38', '41', '45', '51', '57', '60', '63', '70', '76', '80', '89', '102'],
+  '層数': ['3層（3PLY）', '4層（4PLY）', '5層（5PLY）'],
+  '材質': ['シリコン（ポリエステル補強）', 'シリコン（アラミド補強）', 'シリコン（補強なし）', 'ゴム', 'ナイロン'],
+  '色': ['ブルー', 'ブラック', 'レッド', 'イエロー', 'オレンジ', 'グリーン', 'パープル', 'シルバー', 'クリア'],
+  '使用温度範囲': ['-40〜180℃', '-50〜220℃'],
+  '長さ(m)': ['0.076', '0.1', '0.15', '0.3', '1'],
+};
+const SPEC_TPL = { hose: ['メーカー', '品番', '形状', '内径(mm)', '外径(mm)', '長さ(m)', '材質', '層数', '最高使用圧力', '使用温度範囲', '使用流体', '色', '入数', '適合車種'], other: ['メーカー', '品番', 'サイズ', '材質', '色', '入数', '適合車種'] };
 function stkSpecForm(box, p, tgt, list) {
   if (box.innerHTML) { box.innerHTML = ''; return; }
   const sp = p.spec || {}, tpl = /ホース/.test((p.cat || '') + p.name) ? SPEC_TPL.hose : SPEC_TPL.other;
   const rows = (sp.spec || []).map(r => [...r]); tpl.forEach(k => { if (!rows.some(r => r[0] === k)) rows.push([k, '']); });
+  const valChoices = k => [...new Set([...(SPEC_VALUES[k] || []), ...list.flatMap(x => ((x.spec && x.spec.spec) || []).filter(r => r[0] === k).map(r => r[1]))].filter(Boolean))];
   const useChoices = [...new Set([...USE_CHOICES, ...list.map(x => x.spec && x.spec.use).filter(u => u && u.length <= 20 && !/\n/.test(u)).flatMap(u => u.split('・'))])];
   const groups = [...new Set(list.map(x => x.spec && x.spec.group).filter(Boolean))], srcs = list.filter(x => x.spec && x !== p && x.code);
   const draw = (sp, rows) => {
@@ -1434,13 +1445,14 @@ function stkSpecForm(box, p, tgt, list) {
       <label>特長 <small>1行に1つ</small><textarea class="feat" rows="3">${escL(sp.feat || '')}</textarea></label>
       <label>用途 <small>▼で選ぶか入力（2つ以上は「・」でつなぐ）</small><div class="row" style="gap:6px"><input class="use" value="${escL(sp.use || '')}" placeholder="例：ラジエーター用"><select class="usesel" style="flex:0 0 6.5em"><option value="">▼選ぶ</option>${useChoices.map(u => `<option>${escL(u)}</option>`).join('')}</select></div></label>
       <b style="font-size:14px">仕様</b> <small class="note">（書いた行だけお客さんに出ます）</small>
-      <div class="spr">${rows.map(r => `<div class="stk-rw"><input class="k" value="${escL(r[0])}" placeholder="項目"><input class="v" value="${escL(r[1])}" placeholder="内容"></div>`).join('')}</div>
+      <div class="spr">${rows.map(r => { const ch = valChoices(r[0]); return `<div class="stk-rw"><input class="k" value="${escL(r[0])}" placeholder="項目"><input class="v" value="${escL(r[1])}" placeholder="内容">${ch.length ? `<select class="vsel" style="flex:0 0 2.6em;padding:0"><option value="">▼</option>${ch.map(v => `<option>${escL(v)}</option>`).join('')}</select>` : ''}</div>`; }).join('')}</div>
       <button type="button" class="addr" style="width:100%;margin:4px 0">＋ 行を足す</button>
       <label>注意<textarea class="note2" rows="2">${escL(sp.note || '')}</textarea></label>
       <div class="row"><button type="button" class="cx">やめる</button><button type="button" class="primary sv">保存</button></div></div>`;
     const q = c => box.querySelector(c);
     q('.addr').onclick = () => q('.spr').insertAdjacentHTML('beforeend', '<div class="stk-rw"><input class="k" placeholder="項目"><input class="v" placeholder="内容"></div>');
     q('.cx').onclick = () => { box.innerHTML = ''; };
+    box.querySelectorAll('.vsel').forEach(sl => sl.onchange = () => { if (sl.value) sl.parentNode.querySelector('.v').value = sl.value; sl.value = ''; });
     q('.usesel').onchange = e => { const v = e.target.value, u = q('.use'); if (v && !u.value.split('・').includes(v)) u.value = u.value.trim() ? u.value.trim() + '・' + v : v; e.target.value = ''; };
     if (q('.src')) q('.src').onchange = e => { const x = srcs[+e.target.value]; if (!x) return; const r2 = (x.spec.spec || []).map(r => [...r]); tpl.forEach(k => { if (!r2.some(r => r[0] === k)) r2.push([k, '']); }); draw(x.spec, r2); toast('写しました。ちがう所（内径など）を直して保存してください'); };
     q('.sv').onclick = () => {
