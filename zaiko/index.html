@@ -65,6 +65,7 @@ header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-r
     <div class="sbox"><input id="q" type="search" autocomplete="off" placeholder="例：N-BOX JF1 0001／中古車 ホンダ（スペースで区切って複数OK）"><ul class="sug" id="sug"></ul></div>
     <select id="maker"><option value="">メーカー（すべて）</option></select>
     <select id="itype"><option value="">単品・車両（すべて）</option><option>単品</option><option>車両</option><option>車両無</option></select>
+    <select id="scat" hidden><option value="">種類（すべて）</option></select>
   </div>
   <div class="tabs" id="tabs"><button id="tStar">⭐ おすすめ</button><button id="tSale">🚙 中古車</button><button id="tCar">🔧 部品取り車</button><button id="tAll">すべての在庫</button><span class="note" id="tNote"></span></div>
   <div class="carbar" id="carbar" hidden></div>
@@ -114,7 +115,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797725741';
+const PAGE_VER = '1797726332';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -134,6 +135,9 @@ fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   const cnt = {}; items.forEach(i => { if (i.maker) cnt[i.maker] = (cnt[i.maker] || 0) + 1; });
   const makers = [...new Set([...MAIN, ...Object.keys(cnt).sort()])];
   document.getElementById('maker').innerHTML += makers.map(m => `<option value="${esc(m)}">${esc(m)}（${cnt[m] || 0}件）</option>`).join('');
+  // 在庫の種類（ホース・ワイパーなど）。種類のある在庫があるときだけ出す
+  const ccnt = {}; items.forEach(i => { if (i.cat) ccnt[i.cat] = (ccnt[i.cat] || 0) + 1; });
+  const sc = document.getElementById('scat'); sc.innerHTML += Object.keys(ccnt).sort((a, b) => a.localeCompare(b, 'ja')).map(c => `<option value="${esc(c)}">${esc(c)}（${ccnt[c]}件）</option>`).join(''); sc.hidden = !Object.keys(ccnt).length;
   const p = new URLSearchParams(location.search); if (p.get('q')) { document.getElementById('q').value = p.get('q'); scheduleLog(); }
   render();
 }).catch(() => document.getElementById('grid').innerHTML = '<p class="empty">読み込めませんでした。時間をおいて再度お試しください。</p>');
@@ -169,9 +173,9 @@ function grpCard(i) {   // カードの上にシリーズ名と、形・サイ�
 }
 function render() {
   const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
-  const ty = document.getElementById('itype').value;
+  const ty = document.getElementById('itype').value, sct = document.getElementById('scat').value;
   const favCars = cars.filter(c => c.featured);
-  const favs = items.filter(i => i.featured), searching = ts.length || mk || ty;
+  const favs = items.filter(i => i.featured), searching = ts.length || mk || ty || sct;
   const nFav = favs.length + favCars.length;
   const v = searching ? 'all' : (view === 'star' && !nFav ? 'all' : view);  // 検索中は、すべての在庫から探す
   document.getElementById('tabs').classList.add('show');
@@ -195,19 +199,19 @@ function render() {
     return;
   }
   const base = v === 'star' ? favs : car ? items.filter(i => i.car === car.key) : items;
-  const findItems = T => base.filter(i => { if (mk && i.maker !== mk) return false; if (ty && (i.item_type || '単品') !== ty) return false;
+  const findItems = T => base.filter(i => { if (mk && i.maker !== mk) return false; if (sct && i.cat !== sct) return false; if (ty && (i.item_type || '単品') !== ty) return false;
     const hay = itemHay(i); return T.every(t => hit(hay, t)); });
   let list = findItems(ts);
   // 検索中は、販売車両（中古車）・部品取り車も、メーカー・車名・型式・年式・色・走行距離などで探して先頭に出す
-  const carHit = c => { if (mk && c.maker !== mk) return false; if (ty === '単品' || ty === '車両無') return false; if (ty === '車両' && c.kind !== '販売車両') return false;
+  const carHit = c => { if (sct) return false; if (mk && c.maker !== mk) return false; if (ty === '単品' || ty === '車両無') return false; if (ty === '車両' && c.kind !== '販売車両') return false;
     const hay = norm([carName(c), c.maker, c.car_name, c.model_code, c.car_year, c.grade, c.color_code, c.engine_code, c.mileage, c.kind, c.kind === '販売車両' ? '中古車 販売車両 車両' : '部品取り車'].join(' '));
     return T.every(t => hit(hay, t)); };
   let T = ts;
   let topCars = v === 'star' ? favCars : searching ? cars.filter(carHit).sort((a, b) => (b.kind === '販売車両') - (a.kind === '販売車両')) : [];  // おすすめ・検索に合う車を先頭に
   // 全部の言葉に合う在庫がないとき（例：アルト ライト）→ 関係ない在庫は出さず、「在庫がありません」と電話の案内を大きく出す
   let missNote = '';
-  if (!list.length && !topCars.length && (ts.length || mk || ty)) {
-    const what = [mk, ty === '車両無' ? '' : ty, document.getElementById('q').value.normalize('NFKC').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
+  if (!list.length && !topCars.length && (ts.length || mk || ty || sct)) {
+    const what = [mk, sct, ty === '車両無' ? '' : ty, document.getElementById('q').value.normalize('NFKC').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
     missNote = `<div class="miss"><div class="m1">「${esc(what || '検索')}」の在庫は、ただいまありません</div>
       <div class="m2">ここに載っていない部品もあります。<br>お電話にてお問い合わせください。</div>
       ${phone ? `<a class="tel big" href="${telHref()}">📞 電話で問い合わせる<br><small>${esc(phone)}</small></a><div class="m3">押すと、そのまま電話がかかります</div>` : ''}</div>`;
@@ -282,7 +286,7 @@ qEl.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && lis[sugActive]) { e.preventDefault(); pick(lis[sugActive].dataset.v); }
   else if (e.key === 'Escape') sugEl.classList.remove('open');
 });
-const clearSearch = () => { qEl.value = ''; document.getElementById('maker').value = ''; document.getElementById('itype').value = ''; };
+const clearSearch = () => { qEl.value = ''; document.getElementById('maker').value = ''; document.getElementById('itype').value = ''; document.getElementById('scat').value = ''; };
 const go = (v, c = '') => { if (logTimer) sendLog(); view = v; carSel = c; clearSearch(); render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
 document.getElementById('tStar').addEventListener('click', () => go('star'));
 document.getElementById('tCar').addEventListener('click', () => go('cars'));
@@ -294,6 +298,7 @@ document.getElementById('more').addEventListener('click', () => go('all'));
 const openCar = (c, n = 0) => { open({title: carName(c), photos: c.photos || [], price: c.price, noPrice: c.kind !== '販売車両', links: [], maker: c.maker, car_name: c.car_name, model_code: c.model_code, car_year: c.car_year, grade: c.grade, color_code: c.color_code, engine_code: c.engine_code, mileage: c.mileage, reserved: c.reserved}); showPhoto(n); };
 document.getElementById('carbar').addEventListener('click', e => { if (e.target.dataset.carph !== undefined) { const c = cars.find(x => x.key === carSel); if (c) openCar(c, +e.target.dataset.carph); return; } if (e.target.id === 'carBack') { const c = cars.find(x => x.key === carSel); go(c ? kindView(c) : 'cars'); } });
 document.getElementById('maker').addEventListener('change', () => { render(); scheduleLog(); });
+document.getElementById('scat').addEventListener('change', () => { render(); scheduleLog(); });
 document.getElementById('itype').addEventListener('change', () => { render(); scheduleLog(); });
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; if (logTimer) sendLog(); const so = e.target.closest('[data-open]'); if (so) { open(items[+so.dataset.open]); return; } if (c.dataset.car) goCar(c.dataset.car); else open(items[+c.dataset.i]); });
 // 📝 商品説明（モノタロウのような形：特長・用途・仕様・注意）
