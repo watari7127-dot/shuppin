@@ -44,6 +44,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .stk-ph{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.stk-ph span{position:relative}.stk-ph img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.stk-ph button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;border-radius:11px;background:#c62828;color:#fff;border:0;font-size:12px}
 .stk-h img{width:48px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 auto}
 .stk-spec{font-size:14px;line-height:1.5;margin-bottom:8px}.stk-spec b{display:block;margin-top:6px;color:#b34700}.stk-spec ul{margin:2px 0;padding-left:20px}.stk-spec p{margin:2px 0;white-space:pre-wrap}.stk-spec table{width:100%;border-collapse:collapse}.stk-spec th,.stk-spec td{border:1px solid #ddd;padding:3px 6px;text-align:left;font-size:13px}.stk-spec th{background:#f4f4f4;width:40%;font-weight:normal}
+.stk-spf{background:#fffaf0;border:1px solid #f0c96a;border-radius:8px;padding:8px;margin-top:8px}.stk-spf label{display:block;font-size:14px;margin:6px 0}.stk-spf textarea,.stk-spf input,.stk-spf select{width:100%;box-sizing:border-box;margin:2px 0}.stk-spf .stk-rw input{width:50%;flex:1 1 0;min-width:0}.stk-spec p b{display:inline;color:inherit;margin:0}
 .stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
 .stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
 .stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
@@ -104,7 +105,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/20-1（在庫数）</p>
+  <p class="note" style="text-align:center">版 12/20-2（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1301,6 +1302,7 @@ function stockView() {
     else if (o.op === 'sell' && !o.child) { p.qty -= o.qty; p.free -= o.qty; }
     else if (o.op === 'sell') p.kids = p.kids.filter(k => k.code !== o.code);
     else if (o.op === 'child') p.kids.filter(k => k.code === o.code).forEach(k => { if ('p' in o) k.price = toNum(o.p) === '' ? null : toNum(o.p); if ('c' in o) k.cond = o.c; });
+    else if (o.op === 'spec') p.spec = o.spec;
     else if (o.op === 'photo') { if (!p.photo) p.photo = o.photos[0]; }
     else if (o.op === 'add_children') p.kids.push(...o.rows.map(r => ({ code: '', price: toNum(r.p) || null, cond: r.c || '中古', newk: 1 })));
   }
@@ -1308,7 +1310,7 @@ function stockView() {
 }
 const opLabel = o => o.code || ((stockOpsL.find(x => x.uid === o.ref) || {}).name || '（登録した商品）');
 const opDesc = o => o.op === 'register' ? `登録：${o.name}（${o.kind === 'used' ? '1個ずつ' : '新品'}）${o.qty}個` : o.op === 'buy' ? `仕入れ：${opLabel(o)} ＋${o.qty}個`
-  : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : o.op === 'photo' ? `見本の写真：${opLabel(o)} ${o.photos.length}枚` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
+  : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : o.op === 'spec' ? `商品説明：${opLabel(o)}` : o.op === 'photo' ? `見本の写真：${opLabel(o)} ${o.photos.length}枚` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
 function renderStock() {
   const box = $('#stkList'), q = hwS($('#stkQ').value).toUpperCase(), list = stockView();
   // まだ送っていない・Mac反映待ち・反映できなかった操作
@@ -1337,7 +1339,7 @@ function renderStock() {
       d.innerHTML = stkSpecHtml(p.spec) + (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
         <div class="row"><input class="n" inputmode="numeric" placeholder="数" style="flex:0 0 5em"><button type="button" class="buy">＋ 仕入れた</button><button type="button" class="sell">− 売れた</button></div>` : '')
         + (p.kids.length ? `<p class="note" style="margin:10px 0 0">1個ずつ（中古） ${p.kids.length}個</p>` + p.kids.map((k, i) => `<div class="stk-kid" data-i="${i}"><b>${escL(k.code || '（番号はMacで）')}</b><span>${yenS(k.price)} ${escL(k.cond)}${k.rsv ? ' <span class="stk-wait">予約中</span>' : ''}</span><span></span>${k.code ? `<div class="ops"><button type="button" class="ksell">売れた</button><button type="button" class="kedit">値段・キズを直す</button></div>` : ''}</div>`).join('') : '')
-        + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button><button type="button" class="addph" style="margin-top:8px;width:100%">📷 見本の写真を足す</button><input type="file" accept="image/*" multiple class="hidden phin">`;
+        + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button><button type="button" class="addph" style="margin-top:8px;width:100%">📷 見本の写真を足す</button><button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin">`;
       const n = () => { const v = toNum(d.querySelector('.n').value); if (!v) { alert('数を入れてください'); return 0; } return v; };
       if (!used) {
         d.querySelector('.buy').onclick = () => { const v = n(); if (v) addStockOp({ op: 'buy', ...tgt, qty: v }, `${p.name} を ${v}個 仕入れました`); };
@@ -1351,6 +1353,7 @@ function renderStock() {
           addStockOp({ op: 'child', code: k.code, p: hwS(pr), c: c.trim() }, `${k.code} を直しました`);
         };
       });
+      d.querySelector('.spe').onclick = () => stkSpecForm(d.querySelector('.spf'), p, tgt, list);
       d.querySelector('.addph').onclick = () => d.querySelector('.phin').click();
       d.querySelector('.phin').onchange = async e => { toast('写真を入れています…'); const ph = await stkPhotosFrom(e.target); if (ph.length) addStockOp({ op: 'photo', ...tgt, photos: ph }, `${p.name} に見本の写真を${ph.length}枚足しました`); };
       d.querySelector('.addk').onclick = () => {
@@ -1408,10 +1411,41 @@ $('#stkCam').onclick = () => openCam('#stkFileCam'); $('#stkLib').onclick = () =
 $('#stkFileCam').onchange = $('#stkFileLib').onchange = async e => { toast('写真を入れています…'); stkNewPh.push(...await stkPhotosFrom(e.target)); stkPhDraw(); };
 // 📝 商品説明（Macで入れた特長・用途・仕様の表。iPhoneでは見るだけ）
 const stkSpecHtml = sp => !sp ? '' : '<div class="stk-spec">'
+  + (sp.group ? `<p style="margin:0">🔗 シリーズ：<b>${escL(sp.group)}</b></p>` : '')
   + (sp.feat ? '<b>特長</b><ul>' + sp.feat.split(/\n/).filter(l => l.trim()).map(l => `<li>${escL(l.trim().replace(/^[・\-]/, ''))}</li>`).join('') + '</ul>' : '')
   + (sp.use ? `<b>用途</b><p>${escL(sp.use)}</p>` : '')
   + (sp.spec && sp.spec.length ? '<b>仕様</b><table>' + sp.spec.map(r => `<tr><th>${escL(r[0])}</th><td>${escL(r[1])}</td></tr>`).join('') + '</table>' : '')
   + (sp.note ? `<b>注意</b><p>${escL(sp.note)}</p>` : '') + '</div>';
+// 📝 商品説明の入力（モノタロウ風：シリーズ名・特長・用途・仕様の表・注意）
+const SPEC_TPL = { hose: ['メーカー', '品番', '形状', '内径(mm)', '外径(mm)', '長さ(m)', '材質', '最高使用圧力', '使用温度範囲', '使用流体', '色', '入数', '適合車種'], other: ['メーカー', '品番', 'サイズ', '材質', '色', '入数', '適合車種'] };
+function stkSpecForm(box, p, tgt, list) {
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  const sp = p.spec || {}, tpl = /ホース/.test((p.cat || '') + p.name) ? SPEC_TPL.hose : SPEC_TPL.other;
+  const rows = (sp.spec || []).map(r => [...r]); tpl.forEach(k => { if (!rows.some(r => r[0] === k)) rows.push([k, '']); });
+  const groups = [...new Set(list.map(x => x.spec && x.spec.group).filter(Boolean))], srcs = list.filter(x => x.spec && x !== p && x.code);
+  const draw = (sp, rows) => {
+    box.innerHTML = `<div class="stk-spf">
+      ${srcs.length ? `<label>📋 ほかの商品の説明を写す（サイズ違いを続けて入れるとき）<select class="src"><option value="">選ぶ…</option>${srcs.map((x, n) => `<option value="${n}">${escL(x.code + ' ' + x.name)}</option>`).join('')}</select></label>` : ''}
+      <label>シリーズ名 <small>サイズ・形ちがいを1つにまとめる名前（例：シリコンホース）。カタログで形・サイズを選べます。空ならまとめません</small><input class="grp" list="stkGroups" value="${escL(sp.group || '')}"></label><datalist id="stkGroups">${groups.map(g => `<option value="${escL(g)}">`).join('')}</datalist>
+      <label>特長 <small>1行に1つ</small><textarea class="feat" rows="3">${escL(sp.feat || '')}</textarea></label>
+      <label>用途<textarea class="use" rows="2">${escL(sp.use || '')}</textarea></label>
+      <b style="font-size:14px">仕様</b> <small class="note">（書いた行だけお客さんに出ます）</small>
+      <div class="spr">${rows.map(r => `<div class="stk-rw"><input class="k" value="${escL(r[0])}" placeholder="項目"><input class="v" value="${escL(r[1])}" placeholder="内容"></div>`).join('')}</div>
+      <button type="button" class="addr" style="width:100%;margin:4px 0">＋ 行を足す</button>
+      <label>注意<textarea class="note2" rows="2">${escL(sp.note || '')}</textarea></label>
+      <div class="row"><button type="button" class="cx">やめる</button><button type="button" class="primary sv">保存</button></div></div>`;
+    const q = c => box.querySelector(c);
+    q('.addr').onclick = () => q('.spr').insertAdjacentHTML('beforeend', '<div class="stk-rw"><input class="k" placeholder="項目"><input class="v" placeholder="内容"></div>');
+    q('.cx').onclick = () => { box.innerHTML = ''; };
+    if (q('.src')) q('.src').onchange = e => { const x = srcs[+e.target.value]; if (!x) return; const r2 = (x.spec.spec || []).map(r => [...r]); tpl.forEach(k => { if (!r2.some(r => r[0] === k)) r2.push([k, '']); }); draw(x.spec, r2); toast('写しました。ちがう所（内径など）を直して保存してください'); };
+    q('.sv').onclick = () => {
+      const spec = { group: q('.grp').value.trim(), pick: sp.pick || '', feat: q('.feat').value.trim(), use: q('.use').value.trim(), note: q('.note2').value.trim(),
+        spec: [...box.querySelectorAll('.spr .stk-rw')].map(r => [hwS(r.querySelector('.k').value), hwS(r.querySelector('.v').value)]).filter(r => r[1]) };
+      addStockOp({ op: 'spec', ...tgt, spec }, `${p.name} の商品説明を入れました`);
+    };
+  };
+  draw(sp, rows);
+}
 const stockOpsToSend = all => stockOpsL.filter(o => !o.err && (all || !o.sent)).map(({ sent, err, at, ...o }) => o);
 
 (async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); await loadStockOps(); })();
