@@ -43,6 +43,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .dup{background:#fde8e8;border:2px solid #c62828;color:#8a1010;padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.5}.dup button{margin-top:6px;width:100%}
 .stk-ph{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.stk-ph span{position:relative}.stk-ph img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.stk-ph button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;border-radius:11px;background:#c62828;color:#fff;border:0;font-size:12px}
 .stk-h img{width:48px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 auto}
+.stk-spec{font-size:14px;line-height:1.5;margin-bottom:8px}.stk-spec b{display:block;margin-top:6px;color:#b34700}.stk-spec ul{margin:2px 0;padding-left:20px}.stk-spec p{margin:2px 0;white-space:pre-wrap}.stk-spec table{width:100%;border-collapse:collapse}.stk-spec th,.stk-spec td{border:1px solid #ddd;padding:3px 6px;text-align:left;font-size:13px}.stk-spec th{background:#f4f4f4;width:40%;font-weight:normal}
 .stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
 .stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
 .stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
@@ -103,7 +104,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/19-2（在庫数）</p>
+  <p class="note" style="text-align:center">版 12/20-1（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1333,7 +1334,7 @@ function renderStock() {
     el.querySelector('.stk-h').onclick = () => { stockOpen = stockOpen === key ? '' : key; renderStock(); };
     if (stockOpen === key) {
       const d = document.createElement('div'); d.className = 'stk-d'; const tgt = p.code ? { code: p.code } : { ref: p.ref };
-      d.innerHTML = (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
+      d.innerHTML = stkSpecHtml(p.spec) + (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
         <div class="row"><input class="n" inputmode="numeric" placeholder="数" style="flex:0 0 5em"><button type="button" class="buy">＋ 仕入れた</button><button type="button" class="sell">− 売れた</button></div>` : '')
         + (p.kids.length ? `<p class="note" style="margin:10px 0 0">1個ずつ（中古） ${p.kids.length}個</p>` + p.kids.map((k, i) => `<div class="stk-kid" data-i="${i}"><b>${escL(k.code || '（番号はMacで）')}</b><span>${yenS(k.price)} ${escL(k.cond)}${k.rsv ? ' <span class="stk-wait">予約中</span>' : ''}</span><span></span>${k.code ? `<div class="ops"><button type="button" class="ksell">売れた</button><button type="button" class="kedit">値段・キズを直す</button></div>` : ''}</div>`).join('') : '')
         + `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button><button type="button" class="addph" style="margin-top:8px;width:100%">📷 見本の写真を足す</button><input type="file" accept="image/*" multiple class="hidden phin">`;
@@ -1405,6 +1406,12 @@ function stkPhDraw() { const b = $('#stkPh'); b.innerHTML = stkNewPh.map((d, i) 
   b.querySelectorAll('button').forEach(x => x.onclick = () => { stkNewPh.splice(+x.dataset.i, 1); stkPhDraw(); }); }
 $('#stkCam').onclick = () => openCam('#stkFileCam'); $('#stkLib').onclick = () => $('#stkFileLib').click();
 $('#stkFileCam').onchange = $('#stkFileLib').onchange = async e => { toast('写真を入れています…'); stkNewPh.push(...await stkPhotosFrom(e.target)); stkPhDraw(); };
+// 📝 商品説明（Macで入れた特長・用途・仕様の表。iPhoneでは見るだけ）
+const stkSpecHtml = sp => !sp ? '' : '<div class="stk-spec">'
+  + (sp.feat ? '<b>特長</b><ul>' + sp.feat.split(/\n/).filter(l => l.trim()).map(l => `<li>${escL(l.trim().replace(/^[・\-]/, ''))}</li>`).join('') + '</ul>' : '')
+  + (sp.use ? `<b>用途</b><p>${escL(sp.use)}</p>` : '')
+  + (sp.spec && sp.spec.length ? '<b>仕様</b><table>' + sp.spec.map(r => `<tr><th>${escL(r[0])}</th><td>${escL(r[1])}</td></tr>`).join('') + '</table>' : '')
+  + (sp.note ? `<b>注意</b><p>${escL(sp.note)}</p>` : '') + '</div>';
 const stockOpsToSend = all => stockOpsL.filter(o => !o.err && (all || !o.sent)).map(({ sent, err, at, ...o }) => o);
 
 (async () => { macCands = (await kvGet('macCands')) || {}; $('#candStatus').textContent = (await kvGet('candStatus')) || ''; vehicles = await loadVehicles(); curVehicle = (await kvGet('curVehicle')) || ''; renderVehicles(); renderList(); await loadStockOps(); })();
