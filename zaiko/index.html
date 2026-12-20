@@ -33,6 +33,7 @@ header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-s
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:80px;height:60px;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6}.thumbs img.on{opacity:1;outline:2px solid #0b63c5}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}th{width:110px;color:#555;font-weight:normal;background:#fafbfc}
 .desc{white-space:pre-wrap;font-size:14px;margin-top:10px}
+.spec{margin:10px 0;font-size:14px;line-height:1.6}.spec h4{margin:12px 0 4px;font-size:15px;border-left:4px solid #e65c00;padding-left:6px}.spec ul{margin:0;padding-left:20px}.spec p{margin:0;white-space:pre-wrap}.spec table{width:100%;border-collapse:collapse}.spec th,.spec td{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}.spec th{background:#f5f5f5;width:38%;font-weight:normal;color:#444}
 .links a{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;background:#0b63c5;color:#fff;border-radius:8px;text-decoration:none;font-size:14px}
 .empty{color:#888;text-align:center;padding:40px}
 .tabs{display:none;gap:8px;margin:2px 0 8px;flex-wrap:wrap}.tabs.show{display:flex}
@@ -82,7 +83,7 @@ const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-
   .replace(/部品とり/g, '部品取').replace(/取り/g, '取');   // 送り仮名のゆれ：音声で「部品取車」「取外し」と入っても「部品取り車」「取り外し」が見つかる   // カタカナ→ひらがな（キーボードの🎤で「どあ」と入っても「ドア」が見つかる）  // ロワアーム・ロアーアームも「ロアアーム」で見つかる
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
 // 「アルトドア」のようにスペースなしで続けて言っても、在庫にある車名・メーカー・型式・部品名で区切って「アルト ドア」として探す
-const itemHay = i => norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' '));
+const itemHay = i => norm([i.title, i.no, i.description, specHay(i.spec), ...Object.keys(LABELS).map(k => i[k])].join(' '));
 let VOCAB = null, ALLHAY = '';
 function vocab() {
   if (VOCAB || !items.length) return VOCAB || [];
@@ -112,7 +113,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797665996';
+const PAGE_VER = '1797725111';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -218,7 +219,7 @@ function suggest() {
   const words = raw.split(/\s+/).filter(Boolean);
   const cur = endsSpace ? '' : (words.pop() || ''), prev = words.map(norm), c = norm(cur);
   const mk = document.getElementById('maker').value;
-  const pool = items.filter(i => (!mk || i.maker === mk) && prev.every(t => norm([i.title, i.no, i.description, ...Object.keys(LABELS).map(k => i[k])].join(' ')).includes(t)));
+  const pool = items.filter(i => (!mk || i.maker === mk) && prev.every(t => norm([i.title, i.no, i.description, specHay(i.spec), ...Object.keys(LABELS).map(k => i[k])].join(' ')).includes(t)));
   const seen = new Map();
   for (const i of pool) for (const f of SUG_FIELDS) {
     const vals = f === 'part_numbers' ? String(i[f] || '').split(/\s+/) : [i[f]];
@@ -266,6 +267,13 @@ document.getElementById('carbar').addEventListener('click', e => { if (e.target.
 document.getElementById('maker').addEventListener('change', () => { render(); scheduleLog(); });
 document.getElementById('itype').addEventListener('change', () => { render(); scheduleLog(); });
 document.getElementById('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; if (logTimer) sendLog(); if (c.dataset.car) goCar(c.dataset.car); else open(items[+c.dataset.i]); });
+// 📝 商品説明（モノタロウのような形：特長・用途・仕様・注意）
+const specHtml = sp => !sp ? '' : '<div class="spec">'
+  + (sp.feat ? '<h4>特長</h4><ul>' + sp.feat.split(/\n/).filter(l => l.trim()).map(l => `<li>${esc(l.trim().replace(/^[・\-]/, ''))}</li>`).join('') + '</ul>' : '')
+  + (sp.use ? `<h4>用途</h4><p>${esc(sp.use)}</p>` : '')
+  + (sp.spec && sp.spec.length ? '<h4>仕様</h4><table>' + sp.spec.map(r => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('') + '</table>' : '')
+  + (sp.note ? `<h4>注意</h4><p>${esc(sp.note)}</p>` : '') + '</div>';
+const specHay = sp => !sp ? '' : [sp.feat, sp.use, sp.note, ...(sp.spec || []).flat()].join(' ');
 function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
   document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 10px 0">${esc(i.title)}</h2>
@@ -276,7 +284,7 @@ function open(i) {
     ${telBtn(i.no)}
     ${i.links.length ? `<div class="links">${i.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}で見る</a>`).join('')}</div>` : ''}
     ${(() => { const c = i.car && cars.find(x => x.key === i.car); return c && c.count > 1 ? `<p><button class="btn2" data-gocar="${esc(c.key)}">🚗 ${c.kind === '販売車両' ? 'この車の商品をまとめて見る' : 'この車から外した他の部品も見る'}（全${c.count}点）</button></p>` : ''; })()}
-    <table>${rows}</table>${i.description ? `<div class="desc">${esc(i.description)}</div>` : ''}
+    ${specHtml(i.spec)}<table>${rows}</table>${i.description && !(i.spec && /^【(特長|用途|仕様|注意)】/.test(i.description)) ? `<div class="desc">${esc(i.description)}</div>` : ''}
     ${itemNote ? `<div class="desc" style="font-size:16px;font-weight:bold;color:#1a6b2f;border-top:1px solid #eee;padding-top:10px">${esc(itemNote)}</div>${telBtn(i.no)}` : ''}`;
   document.getElementById('modal').classList.add('open');
   cur = i; curN = 0;
