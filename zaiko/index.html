@@ -33,7 +33,7 @@ header{background:#1f2a37;color:#fff;padding:14px 16px}header h1{margin:0;font-s
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:80px;height:60px;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6}.thumbs img.on{opacity:1;outline:2px solid #0b63c5}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}th{width:110px;color:#555;font-weight:normal;background:#fafbfc}
 .desc{white-space:pre-wrap;font-size:14px;margin-top:10px}
-.sizes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sz{min-width:48px;padding:6px 10px;border:1px solid #bbb;border-radius:4px;background:#fff;font-size:14px;cursor:pointer}.sz.on{border:2px solid #0b63c5;background:#e8f1fc;font-weight:bold}.sz.out{color:#aaa;background:#f3f3f3}.grp{margin:0 0 10px}.grp .gl{font-size:14px;color:#444}.gall summary{color:#0b63c5;cursor:pointer;font-size:14px;margin:4px 0}.gall table{width:100%;border-collapse:collapse;font-size:13px}.gall th,.gall td{border:1px solid #ddd;padding:4px 6px;text-align:left}.gall tr[data-open]{cursor:pointer}.gall tr.on{background:#e8f1fc}
+.sizes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sz{min-width:48px;padding:6px 10px;border:1px solid #bbb;border-radius:4px;background:#fff;font-size:14px;cursor:pointer}.sz.on{border:2px solid #0b63c5;background:#e8f1fc;font-weight:bold}.sz.out{color:#aaa;background:#f3f3f3}.sz.nomatch{border-style:dashed;color:#888}.szrow{display:flex;gap:6px;align-items:flex-start;margin:2px 0}.szk{font-size:12px;color:#555;min-width:4.5em;padding-top:9px}.szrow .sizes{margin:2px 0}.grp{margin:0 0 10px}.grp .gl{font-size:14px;color:#444}.gall summary{color:#0b63c5;cursor:pointer;font-size:14px;margin:4px 0}.gall table{width:100%;border-collapse:collapse;font-size:13px}.gall th,.gall td{border:1px solid #ddd;padding:4px 6px;text-align:left}.gall tr[data-open]{cursor:pointer}.gall tr.on{background:#e8f1fc}
 .spec{margin:10px 0;font-size:14px;line-height:1.6}.spec h4{margin:12px 0 4px;font-size:15px;border-left:4px solid #e65c00;padding-left:6px}.spec ul{margin:0;padding-left:20px}.spec p{margin:0;white-space:pre-wrap}.spec table{width:100%;border-collapse:collapse}.spec th,.spec td{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}.spec th{background:#f5f5f5;width:38%;font-weight:normal;color:#444}
 .links a{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;background:#0b63c5;color:#fff;border-radius:8px;text-decoration:none;font-size:14px}
 .empty{color:#888;text-align:center;padding:40px}
@@ -114,7 +114,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797725597';
+const PAGE_VER = '1797725741';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -145,17 +145,27 @@ const grpKey = i => i.spec && i.spec.group ? norm(i.spec.group) : '';
 const grpOf = i => { const k = grpKey(i); return k ? items.filter(x => grpKey(x) === k) : [i]; };
 const specVal = (i, k) => ((i.spec && i.spec.spec) || []).find(r => r[0] === k)?.[1] || '';
 const numOf = v => { const m = String(v).normalize('NFKC').match(/[\d.]+/); return m ? parseFloat(m[0]) : Infinity; };
-function grpPick(g) {   // どの項目で選ぶか：Macで決めた項目、なければ値がちがう最初の項目
-  const fixed = g.find(x => x.spec.pick)?.spec.pick; if (fixed) return fixed;
+function grpPicks(g) {   // どの項目で選ぶか（2つまで。例：形状 と 内径）：Macで決めた項目、なければ値がちがう項目
+  const fixed = g.find(x => x.spec.pick)?.spec.pick; if (fixed) return fixed.split(',').map(x => x.trim()).filter(Boolean).slice(0, 2);
   const keys = [...new Set(g.flatMap(x => (x.spec.spec || []).map(r => r[0])))];
-  return keys.find(k => new Set(g.map(x => specVal(x, k))).size > 1) || '';
+  return keys.filter(k => new Set(g.map(x => specVal(x, k))).size > 1).slice(0, 2);
 }
-const grpLabel = (x, k) => (k && specVal(x, k)) || x.code || x.title;
-function grpSorted(g) { const k = grpPick(g); return [...g].sort((a, b) => numOf(grpLabel(a, k)) - numOf(grpLabel(b, k)) || String(grpLabel(a, k)).localeCompare(String(grpLabel(b, k)), 'ja')); }
-function grpCard(i) {   // カードの上にシリーズ名と、サイズのボタン（押すとそのサイズを開く）
-  const g = grpSorted(grpOf(i)), k = grpPick(g), ps = g.map(x => x.price).filter(x => x != null);
-  return `<div class="t">${esc(i.spec.group)}</div><div class="s">${esc(k || 'サイズ')}：全${g.length}種類${ps.length ? '　' + Number(Math.min(...ps)).toLocaleString() + '円〜' : ''}</div>
-    <div class="sizes">${g.map(x => `<button type="button" class="sz${x.stock === 0 || x.reserved ? ' out' : ''}" data-open="${items.indexOf(x)}">${esc(grpLabel(x, k))}</button>`).join('')}</div>`;
+const grpLabel = (x, ks) => ks.map(k => specVal(x, k)).filter(Boolean).join(' ') || x.code || x.title;
+const cmpV = (a, b) => numOf(a) - numOf(b) || String(a).localeCompare(String(b), 'ja');
+function grpSorted(g) { const ks = grpPicks(g); return [...g].sort((a, b) => { for (const k of ks.length ? ks : ['']) { const c = k ? cmpV(specVal(a, k), specVal(b, k)) : cmpV(grpLabel(a, ks), grpLabel(b, ks)); if (c) return c; } return 0; }); }
+const outCls = x => x.stock === 0 || x.reserved ? ' out' : '';
+// 選ぶボタンの段（項目ごと）。押すと、その形・サイズの商品（写真・値段・在庫）に切りかわる
+function grpRows(g, ks, cur) {
+  if (!ks.length) return `<div class="sizes">${g.map(x => `<button type="button" class="sz${x === cur ? ' on' : ''}${outCls(x)}" data-open="${items.indexOf(x)}">${esc(grpLabel(x, ks))}</button>`).join('')}</div>`;
+  return ks.map(k => { const vals = [...new Set(g.map(x => specVal(x, k)).filter(Boolean))].sort(cmpV);
+    return `<div class="szrow"><span class="szk">${esc(k)}</span><div class="sizes">${vals.map(v => {
+      const same = cur && g.find(x => specVal(x, k) === v && ks.every(o => o === k || specVal(x, o) === specVal(cur, o)));
+      const t = same || g.find(x => specVal(x, k) === v);
+      return `<button type="button" class="sz${cur && specVal(cur, k) === v ? ' on' : ''}${cur && !same ? ' nomatch' : ''}${outCls(t)}" data-open="${items.indexOf(t)}">${esc(v)}</button>`; }).join('')}</div></div>`; }).join('');
+}
+function grpCard(i) {   // カードの上にシリーズ名と、形・サイズのボタン（押すとその商品を開く）
+  const g = grpSorted(grpOf(i)), ks = grpPicks(g), ps = g.map(x => x.price).filter(x => x != null);
+  return `<div class="t">${esc(i.spec.group)}</div><div class="s">全${g.length}種類${ps.length ? '　' + Number(Math.min(...ps)).toLocaleString() + '円〜' : ''}</div>${grpRows(g, ks, null)}`;
 }
 function render() {
   const ts = terms(document.getElementById('q').value), mk = document.getElementById('maker').value;
@@ -296,9 +306,9 @@ const specHay = sp => !sp ? '' : [sp.feat, sp.use, sp.note, ...(sp.spec || []).f
 function open(i) {
   const rows = Object.keys(LABELS).filter(k => i[k]).map(k => `<tr><th>${LABELS[k]}</th><td>${esc(i[k])}</td></tr>`).join('');
   document.getElementById('box').innerHTML = `<button class="close" aria-label="閉じる">×</button><h2 style="font-size:18px;margin:0 30px 10px 0">${esc(i.title)}</h2>
-    ${grpKey(i) ? (() => { const g = grpSorted(grpOf(i)), k = grpPick(g);
-      return `<div class="grp"><div class="gl">${esc(i.spec.group)}　<b>${esc(k || 'サイズ')}：${esc(grpLabel(i, k))}</b></div><div class="sizes">${g.map(x => `<button type="button" class="sz${x === i ? ' on' : ''}${x.stock === 0 || x.reserved ? ' out' : ''}" data-open="${items.indexOf(x)}">${esc(grpLabel(x, k))}</button>`).join('')}</div>
-      <details class="gall"><summary>📋 全${g.length}種類を一覧で見る</summary><table><tr><th>${esc(k || 'サイズ')}</th><th>商品番号</th><th>価格(税込)</th><th>在庫</th></tr>${g.map(x => `<tr data-open="${items.indexOf(x)}"${x === i ? ' class="on"' : ''}><td>${esc(grpLabel(x, k))}</td><td>${esc(x.code || x.no)}</td><td>${x.price != null ? Number(x.price).toLocaleString() + '円' : '問合せ'}</td><td>${x.reserved ? '予約済' : x.stock != null ? x.stock + '個' : 'あり'}</td></tr>`).join('')}</table></details></div>`; })() : ''}
+    ${grpKey(i) ? (() => { const g = grpSorted(grpOf(i)), ks = grpPicks(g), cols = ks.length ? ks : ['種類'];
+      return `<div class="grp"><div class="gl">${esc(i.spec.group)}　<b>${esc(ks.length ? ks.map(k => k + '：' + (specVal(i, k) || '-')).join('　') : grpLabel(i, ks))}</b></div>${grpRows(g, ks, i)}
+      <details class="gall"><summary>📋 全${g.length}種類を一覧で見る</summary><table><tr>${cols.map(k => `<th>${esc(k)}</th>`).join('')}<th>商品番号</th><th>価格(税込)</th><th>在庫</th></tr>${g.map(x => `<tr data-open="${items.indexOf(x)}"${x === i ? ' class="on"' : ''}>${(ks.length ? ks.map(k => specVal(x, k)) : [grpLabel(x, ks)]).map(v => `<td>${esc(v)}</td>`).join('')}<td>${esc(x.code || x.no)}</td><td>${x.price != null ? Number(x.price).toLocaleString() + '円' : '問合せ'}</td><td>${x.reserved ? '予約済' : x.stock != null ? x.stock + '個' : 'あり'}</td></tr>`).join('')}</table></details></div>`; })() : ''}
     ${i.photos.length ? `<div class="pwrap"><img class="main" src="${esc(i.photos[0])}" alt="">${i.photos.length > 1 ? `<button class="nav prev" aria-label="前の写真">‹</button><button class="nav next" aria-label="次の写真">›</button><span class="pn">1 / ${i.photos.length}</span>` : ''}</div><div class="thumbs">${i.photos.map((p, n) => `<img src="${esc(p)}" class="${n ? '' : 'on'}" alt="">`).join('')}</div>` : ''}
     ${i.noPrice ? '' : `<div class="price">${yen(i.price)}${i.stock > 0 ? `<span style="font-size:14px;color:#1b6e2a;margin-left:10px">在庫 ${i.stock}個</span>` : ''}</div>`}
     ${i.reserved ? `<div style="margin-top:6px;color:#c0392b;font-weight:bold">${i.item_type === '車両' ? 'この車は商談中です（商談がまとまらなかった場合はご案内できます）' : 'この商品は予約済みです（キャンセルが出た場合はご案内できます）'}</div>` : ''}
