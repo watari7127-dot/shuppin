@@ -105,7 +105,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 12/20-6（在庫数）</p>
+  <p class="note" style="text-align:center">版 1/1-1（在庫数）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -123,6 +123,9 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <label>種類 <small>▼で選ぶか、新しい種類は入力</small><input id="stkCat" name="stock_cat" data-combo autocomplete="off" placeholder="例：ホース"></label><datalist id="stkCats"></datalist>
     <label>商品番号 <small class="note">空ならMacが自動で付けます（S0001…）</small><input id="stkCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <label>名前（仕入れ商品名）<input id="stkName" autocomplete="off"></label>
+    <div id="stkHose" class="hidden" style="background:#f4f8ff;border:1px solid #cddcf3;border-radius:8px;padding:6px 8px;margin:6px 0">
+      <div class="row"><label>形状<select id="stkShape"><option value="">（なし）</option></select></label><label>内径(mm)<input id="stkDia" inputmode="decimal" autocomplete="off" placeholder="例：38"></label></div>
+      <p class="note" style="margin:4px 0 0">サイズごとに別の商品になります。名前に「内径○mm」が自動で付き、カタログでサイズを選べます。</p></div>
     <div class="row"><label>数（個）<input id="stkQty" inputmode="numeric" autocomplete="off"></label><label class="stk-newonly">売値 1個・税抜 <small class="note">なくてOK</small><input id="stkUnit" inputmode="numeric" autocomplete="off"></label></div>
     <p class="note" style="margin:8px 0 2px">📷 見本の写真（なくてもOK）</p>
     <div class="row"><button type="button" id="stkCam">📷 撮る</button><button type="button" id="stkLib">🖼 写真から選ぶ</button></div>
@@ -1393,14 +1396,46 @@ document.querySelectorAll('input[name=stkKind]').forEach(r => r.onchange = stkRo
 $('#stkQty').oninput = stkRowsDraw;
 $('#stkNewBtn').onclick = () => { $('#stkNew').classList.remove('hidden'); stkRowsDraw(); $('#stkNew').scrollIntoView({ behavior: 'smooth' }); };
 $('#stkNewCancel').onclick = () => $('#stkNew').classList.add('hidden');
+// ホースは、形状・内径を入れると「シリコンホース エルボー90° 内径38mm」のように別の商品として登録（同じ名前だとMacで1つの在庫にまとまるため）
+const stkHoseShow = () => $('#stkHose').classList.toggle('hidden', !/ホース/.test($('#stkCat').value + $('#stkName').value));
+$('#stkCat').addEventListener('change', stkHoseShow); $('#stkCat').addEventListener('input', stkHoseShow); $('#stkName').addEventListener('input', stkHoseShow);
+setTimeout(() => { $('#stkShape').innerHTML += SPEC_VALUES['形状'].map(v => `<option>${escL(v)}</option>`).join(''); });   // SPEC_VALUES は下で作る
+const pkeyS = x => String(x || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+// 同じ名前の在庫があるとき：足すか、別の商品にするか選ぶ
+const stkAskSame = p => new Promise(done => {
+  const v = document.createElement('div'); v.className = 'viewer'; v.style.flexDirection = 'column'; v.style.gap = '12px'; v.style.padding = '20px';
+  v.innerHTML = `<div style="color:#fff;font-size:17px;text-align:center;line-height:1.6">「${escL(p.name)}」はもう登録してあります<br><small>${escL(p.code || '番号はMacで')}　在庫 ${p.free}個</small></div>
+    <button type="button" class="big primary" style="max-width:420px;width:100%">➕ この商品の在庫に足す</button>
+    <button type="button" class="big" style="max-width:420px;width:100%">🆕 別の商品として新しく登録</button>
+    <button type="button" class="big" style="max-width:420px;width:100%">やめる</button>`;
+  const [a, b, c] = v.querySelectorAll('button');
+  a.onclick = () => { v.remove(); done('add'); }; b.onclick = () => { v.remove(); done('new'); }; c.onclick = () => { v.remove(); done(''); };
+  document.body.appendChild(v);
+});
 $('#stkNewSave').onclick = async () => {
-  const kind = stkKind(), name = $('#stkName').value.trim(), qty = toNum($('#stkQty').value), code = hwS($('#stkCode').value).toUpperCase();
+  const kind = stkKind(), base = $('#stkName').value.trim(), shape = $('#stkHose').classList.contains('hidden') ? '' : $('#stkShape').value, dia = $('#stkHose').classList.contains('hidden') ? '' : hwS($('#stkDia').value).replace(/mm$/i, '');
+  const name = [base, shape, dia ? `内径${dia}mm` : ''].filter(Boolean).join(' ');
+  const spec = (shape || dia) && base ? { group: base, spec: [['形状', shape], ['内径(mm)', dia]].filter(r => r[1]) } : null; qty = toNum($('#stkQty').value), code = hwS($('#stkCode').value).toUpperCase();
   if (!name && !code) { alert('名前を入れてください'); return; }
   if (!qty) { alert('数を入れてください'); return; }
   const rows = [...document.querySelectorAll('#stkRowList .stk-rw')].map(r => ({ p: hwS(r.querySelector('.p').value), c: r.querySelector('.c').value.trim() }));
-  await addStockOp({ op: 'register', kind, code, name, cat: $('#stkCat').value.trim(), qty, unit: kind === 'new' ? (toNum($('#stkUnit').value) || '') : '', rows: kind === 'used' ? rows : [], photos: stkNewPh.slice() }, `${name || code} を${qty}個 登録しました`);
+  let separate = 0;
+  const same = !code && stockView().find(p => pkeyS(p.name) === pkeyS(name));
+  if (same) {
+    const ans = await stkAskSame(same); if (!ans) return;
+    if (ans === 'add') {
+      const tgt = same.code ? { code: same.code } : { ref: same.ref };
+      if (kind === 'used') await addStockOp({ op: 'add_children', ...tgt, rows: rows.length ? rows : Array.from({ length: Math.min(qty, 50) }, () => ({ p: '', c: '' })) }, `${same.name} に中古を足しました`);
+      else await addStockOp({ op: 'buy', ...tgt, qty }, `${same.name} を ${qty}個 足しました`);
+      if (stkNewPh.length) await addStockOp({ op: 'photo', ...tgt, photos: stkNewPh.slice() }, '写真も足しました');
+      stkNewPh = []; stkPhDraw(); ['#stkName', '#stkQty', '#stkUnit', '#stkCode', '#stkDia', '#stkShape'].forEach(s => $(s).value = ''); stkRowsDraw(); $('#stkNew').classList.add('hidden');
+      return;
+    }
+    separate = 1;
+  }
+  await addStockOp({ op: 'register', separate, spec, kind, code, name, cat: $('#stkCat').value.trim(), qty, unit: kind === 'new' ? (toNum($('#stkUnit').value) || '') : '', rows: kind === 'used' ? rows : [], photos: stkNewPh.slice() }, `${name || code} を${qty}個 登録しました`);
   stkNewPh = []; stkPhDraw();
-  ['#stkName', '#stkQty', '#stkUnit', '#stkCode'].forEach(s => $(s).value = ''); stkRowsDraw(); $('#stkNew').classList.add('hidden');
+  ['#stkName', '#stkQty', '#stkUnit', '#stkCode', '#stkDia', '#stkShape'].forEach(s => $(s).value = ''); stkRowsDraw(); $('#stkNew').classList.add('hidden');
 };
 // Macに送る形（AirDrop・Mac直送どちらも）。まだMacで反映されていないものは何度送っても二重にならない
 // 見本の写真（文字にして操作に入れる。AirDropのファイルにもそのまま入る）
