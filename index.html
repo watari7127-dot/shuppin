@@ -46,6 +46,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .stk-spec{font-size:14px;line-height:1.5;margin-bottom:8px}.stk-spec b{display:block;margin-top:6px;color:#b34700}.stk-spec ul{margin:2px 0;padding-left:20px}.stk-spec p{margin:2px 0;white-space:pre-wrap}.stk-spec table{width:100%;border-collapse:collapse}.stk-spec th,.stk-spec td{border:1px solid #ddd;padding:3px 6px;text-align:left;font-size:13px}.stk-spec th{background:#f4f4f4;width:40%;font-weight:normal}
 .stk-spf{background:#fffaf0;border:1px solid #f0c96a;border-radius:8px;padding:8px;margin-top:8px}.stk-spf label{display:block;font-size:14px;margin:6px 0}.stk-spf textarea,.stk-spf input,.stk-spf select{width:100%;box-sizing:border-box;margin:2px 0}.stk-spf .stk-rw input{width:50%;flex:1 1 0;min-width:0}.stk-spec p b{display:inline;color:inherit;margin:0}
 .stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
+.box-sum{background:#f4f8fd;border:1px solid #cfe0f3;border-radius:8px;padding:8px 10px;margin-bottom:8px}.box-row{display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer}.box-row img{width:40px;height:40px;object-fit:cover;border-radius:6px}.box-row span{flex:1;line-height:1.35}.box-row>b{font-size:22px;color:#1b4f8a;white-space:nowrap}.box-row>b small{font-size:13px;font-weight:normal}
 .stk.child{margin-left:22px;border-left:4px solid #8fb3dc}.stk-place{display:inline-block;background:#6b4f1d;color:#fff;border-radius:6px;padding:1px 6px;font-size:12px;margin-right:4px}
 .stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
 .stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
@@ -106,7 +107,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 1/1-2（在庫数・置き場）</p>
+  <p class="note" style="text-align:center">版 1/1-3（在庫数・置き場）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1349,7 +1350,9 @@ function renderStock() {
     el.querySelector('.stk-h').onclick = () => { stockOpen = stockOpen === key ? '' : key; renderStock(); };
     if (stockOpen === key) {
       const d = document.createElement('div'); d.className = 'stk-d'; const tgt = p.code ? { code: p.code } : { ref: p.ref };
-      d.innerHTML = p.place ? `<p class="note" style="margin:0 0 6px">🗄 置き場（親）です。カタログには出ません。在庫は下に並んだ「子」で数えます。写真は親と子で別々です。</p>`
+      const bkids = p.place ? list.filter(x => x.box && x.box === p.code) : [];
+      d.innerHTML = p.place ? `<div class="box-sum"><b>🗄 この置き場の中身</b>${bkids.length ? bkids.map(k => `<div class="box-row" data-k="${escL(k.code || 'ref:' + k.ref)}">${k.photo ? `<img src="${escL(k.photo)}" alt="">` : ''}<span>${k.code ? `<span class="stk-code">${escL(k.code)}</span>` : ''}${escL(k.name)}${k.unit ? `<br><small>売値 ${yenS(k.unit)}（税抜）</small>` : ''}</span><b>${k.free}<small>個</small></b></div>`).join('') : '<p class="note" style="margin:4px 0">まだ子がありません。下の「＋ この置き場に子を足す」で入れてください。</p>'}</div>`
+        + `<p class="note" style="margin:0 0 6px">🗄 置き場（親）です。カタログには出ません。在庫は下に並んだ「子」で数えます。写真は親と子で別々です。</p>`
         + `<button type="button" class="boxadd primary" style="width:100%">＋ この置き場に子を足す（個数で）</button><div class="boxf"></div>`
         + `<button type="button" class="addph" style="margin-top:8px;width:100%">📷 親の写真を足す</button><button type="button" class="repph" style="margin-top:8px;width:100%">🔁 親の写真を入れ替える</button><button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin"><input type="file" accept="image/*" multiple class="hidden phrep">`
         : stkSpecHtml(p.spec) + (p.box ? `<p class="note" style="margin:0 0 4px">🗄 置き場 ${escL(p.box)} の子</p>` : '') + (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
@@ -1359,6 +1362,7 @@ function renderStock() {
         + (!p.box && !p.kids.length && p.code ? `<button type="button" class="mkplace" style="margin-top:8px;width:100%">🗄 置き場（親）にする</button>` : '') + `<button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin">`;
       const n = () => { const v = toNum(d.querySelector('.n').value); if (!v) { alert('数を入れてください'); return 0; } return v; };
       if (p.place) {
+        d.querySelectorAll('.box-row').forEach(r => r.onclick = () => { stockOpen = r.dataset.k; renderStock(); });
         d.querySelector('.boxadd').onclick = () => stkBoxForm(d.querySelector('.boxf'), p);
       } else {
         const mk = d.querySelector('.mkplace'); if (mk) mk.onclick = () => { if (confirm(`${p.name} を「置き場（親）」にしますか？\nカタログに出なくなり、在庫はこの下に入れる「子」の個数で数えます（今の ${p.qty}個 は0にします）。`)) addStockOp({ op: 'place', code: p.code }, `${p.name} を置き場にしました`); };
