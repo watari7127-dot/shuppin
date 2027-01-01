@@ -108,7 +108,9 @@ function splitTerm(t, d = 0) {
 const ALTS = new Map();
 const alts = t => { if (!ALTS.has(t)) { const a = window.partAliases && partAliases(t); ALTS.set(t, a ? [...new Set([t, ...a.map(norm)])] : [t]); } return ALTS.get(t); };
 const hit = (hay, t) => alts(t).some(a => hay.includes(a));
-const terms = s => String(s ?? '').normalize('NFKC').replace(/[。、，！？!?]/g, ' ').replace(/(\d)\s+(?=ミリ|みり|mm|センチ|せんち|cm)/gi, '$1').split(/\s+/).map(norm).filter(Boolean)
+// 音声入力で英数字の間に勝手に入る「,」「、」「.」「・」や空白をつめる（「L,175S」「L 175S」→「L175S」）
+const tidyCode = s => String(s ?? '').normalize('NFKC').replace(/([A-Za-z0-9])\s*[,、。・]\s*(?=[A-Za-z0-9])/g, '$1').replace(/([A-Za-z])\s*\.\s*(?=[A-Za-z0-9])|([0-9])\s*\.\s*(?=[A-Za-z])/g, '$1$2').replace(/(^|[^A-Za-z0-9])([A-Za-z]{1,3})\s+(?=\d)/g, '$1$2').replace(/[,、。.・]+\s*$/, '');
+const terms = s => tidyCode(s).replace(/[。、，！？!?]/g, ' ').replace(/(\d)\s+(?=ミリ|みり|mm|センチ|せんち|cm)/gi, '$1').split(/\s+/).map(norm).filter(Boolean)
   .flatMap(t => { vocab(); return ALLHAY.includes(t) || alts(t).length > 1 ? [t] : splitTerm(t); });
 let items = [], phone = '', itemNote = '';
 const telHref = () => 'tel:' + phone.normalize('NFKC').replace(/[^\d+]/g, '');
@@ -117,7 +119,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1798767733';
+const PAGE_VER = '1798768385';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
@@ -250,7 +252,7 @@ const SUG_FIELDS = ['car_name','model_code','katashiki_no','ruibetsu_no','engine
 const qEl = document.getElementById('q'), sugEl = document.getElementById('sug');
 let sugActive = -1;
 function suggest() {
-  const raw = qEl.value.normalize('NFKC'), endsSpace = /\s$/.test(raw);
+  const raw = tidyCode(qEl.value), endsSpace = /\s$/.test(qEl.value);
   const words = raw.split(/\s+/).filter(Boolean);
   const cur = endsSpace ? '' : (words.pop() || ''), prev = words.map(norm), c = norm(cur);
   const mk = document.getElementById('maker').value;
