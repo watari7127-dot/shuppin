@@ -80,7 +80,9 @@ header .htel{float:right;color:#fff;background:#1a9b3c;padding:7px 12px;border-r
 const LABELS = {no:'管理番号',code:'商品番号',item_type:'区分',part_name:'部品名',maker:'メーカー',car_name:'車名',model_code:'型式',katashiki_no:'型式指定番号',ruibetsu_no:'類別区分番号',car_year:'年式',grade:'グレード',color_code:'カラー',engine_code:'エンジン型式',mileage:'走行距離',part_numbers:'品番',condition:'状態',operation:'動作確認',shipping_type:'送料',shipping_size:'サイズ',weight:'重量'};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen = n => n != null ? Number(n).toLocaleString() + '円<small style="font-size:12px;font-weight:normal">（税込）</small>' : '価格はお問い合わせください';
-const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\-ー－‐―]/g, '').replace(/ロワ/g, 'ロア')
+const norm = s => String(s ?? '').normalize('NFKC').toLowerCase()
+  .replace(/(\d)\s*(ミリメートル|ミリメーター|ミリ|みりめーとる|みり|mm)/g, '$1mm').replace(/(\d)\s*(センチメートル|センチ|せんち|cm)/g, '$1cm')   // 音声の「35ミリ」「35 ミリメートル」も「35mm」と同じ
+  .replace(/[\s\-ー－‐―]/g, '').replace(/ロワ/g, 'ロア')
   .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/ヴ/g, 'ゔ').replace(/ろわ/g, 'ろあ')
   .replace(/部品とり/g, '部品取').replace(/取り/g, '取');   // 送り仮名のゆれ：音声で「部品取車」「取外し」と入っても「部品取り車」「取り外し」が見つかる   // カタカナ→ひらがな（キーボードの🎤で「どあ」と入っても「ドア」が見つかる）  // ロワアーム・ロアーアームも「ロアアーム」で見つかる
 // 全角・半角スペースで区切った言葉を、すべて含む商品だけを出す
@@ -106,7 +108,7 @@ function splitTerm(t, d = 0) {
 const ALTS = new Map();
 const alts = t => { if (!ALTS.has(t)) { const a = window.partAliases && partAliases(t); ALTS.set(t, a ? [...new Set([t, ...a.map(norm)])] : [t]); } return ALTS.get(t); };
 const hit = (hay, t) => alts(t).some(a => hay.includes(a));
-const terms = s => String(s ?? '').normalize('NFKC').replace(/[。、，！？!?]/g, ' ').split(/\s+/).map(norm).filter(Boolean)
+const terms = s => String(s ?? '').normalize('NFKC').replace(/[。、，！？!?]/g, ' ').replace(/(\d)\s+(?=ミリ|みり|mm|センチ|せんち|cm)/gi, '$1').split(/\s+/).map(norm).filter(Boolean)
   .flatMap(t => { vocab(); return ALLHAY.includes(t) || alts(t).length > 1 ? [t] : splitTerm(t); });
 let items = [], phone = '', itemNote = '';
 const telHref = () => 'tel:' + phone.normalize('NFKC').replace(/[^\d+]/g, '');
@@ -115,7 +117,7 @@ let cars = [], view = '', carSel = '';  // view: star=おすすめ / sale=販売
 const kindView = c => c.kind === '販売車両' ? 'sale' : 'cars';
 const carsOf = v => cars.filter(c => kindView(c) === v);
 const carName = c => [c.car_name || c.maker, c.model_code, c.car_year].filter(Boolean).join(' ');
-const PAGE_VER = '1797726332';
+const PAGE_VER = '1798767733';
 fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
   // 古いページがiPhoneに残っていたら、新しいページを読み直す（1回だけ）
   if (d.page_ver && d.page_ver !== PAGE_VER && !location.search.includes('v=' + d.page_ver)) {
