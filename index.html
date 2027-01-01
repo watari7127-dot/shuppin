@@ -107,7 +107,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 1/1-3（在庫数・置き場）</p>
+  <p class="note" style="text-align:center">版 1/1-4（在庫数・置き場）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1340,7 +1340,8 @@ function renderStock() {
   $('#stkNote').textContent = stockSnap ? `Macの在庫 ${stockSnap.at || ''} 時点${DIRECT ? '' : '（在庫カタログから）'}。${list.length}商品` : (stockLoaded ? '在庫の一覧をまだ読み込めていません。電波のある所で「🔄 最新にする」を押してください。' : '読み込んでいます…');
   $('#stkCats').innerHTML = [...new Set(list.map(p => p.cat).filter(Boolean))].map(c => `<option value="${escL(c)}">`).join('');
   const hit = p => !q || (p.code + ' ' + p.name + ' ' + p.cat + ' ' + p.kids.map(k => k.code).join(' ')).normalize('NFKC').toUpperCase().includes(q);
-  const shown = list.filter(p => hit(p) || (p.box && hit(list.find(x => x.code === p.box) || { code: '', name: '', cat: '', kids: [] })));
+  // 置き場の子は一覧に出さない（親を押すと中身が見える）。親の中身から開いた子・検索で当たった子だけ出す
+  const shown = list.filter(p => p.box ? ((q && hit(p)) || stockOpen === (p.code || 'ref:' + p.ref)) : hit(p));
   box.innerHTML = shown.length ? '' : `<p class="note" style="margin:10px 4px">${q ? '見つかりません' : 'まだ在庫の商品がありません。「＋ 新しく登録」から入れてください。'}</p>`;
   for (const p of shown) {
     const key = p.code || 'ref:' + p.ref, used = p.kids.length > 0 && p.qty <= 0, el = document.createElement('div'); el.className = 'card stk' + (p.box ? ' child' : '');
