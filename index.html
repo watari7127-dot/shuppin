@@ -47,6 +47,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
 .stk-spf{background:#fffaf0;border:1px solid #f0c96a;border-radius:8px;padding:8px;margin-top:8px}.stk-spf label{display:block;font-size:14px;margin:6px 0}.stk-spf textarea,.stk-spf input,.stk-spf select{width:100%;box-sizing:border-box;margin:2px 0}.stk-spf .stk-rw input{width:50%;flex:1 1 0;min-width:0}.stk-spec p b{display:inline;color:inherit;margin:0}
 .stk{padding:10px 12px}.stk-h{display:flex;align-items:center;gap:8px}.stk-h .nm{flex:1;line-height:1.35}.stk-h .nm small{color:#777}.stk-h .q{font-size:22px;font-weight:bold;color:#1b4f8a;white-space:nowrap}.stk-h .q small{font-size:13px;font-weight:normal}
 .box-sum{background:#f4f8fd;border:1px solid #cfe0f3;border-radius:8px;padding:8px 10px;margin-bottom:8px}.box-row{display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer}.box-row img{width:40px;height:40px;object-fit:cover;border-radius:6px}.box-row span{flex:1;line-height:1.35}.box-row>b{font-size:22px;color:#1b4f8a;white-space:nowrap}.box-row>b small{font-size:13px;font-weight:normal}.kph{width:100%;margin:4px 0 6px;background:#fff8e1;border:2px dashed #f0b400;font-weight:bold}.kph small{font-weight:normal;color:#666}
+.ord-list{display:flex;flex-wrap:wrap;gap:8px}.ord-it{width:96px;text-align:center}.ord-it img,.ord-it .ord-no{width:96px;height:96px;object-fit:cover;border-radius:6px;display:block;background:#eee}.ord-it small{display:block}.ord-it div{display:flex;gap:2px}.ord-it button{flex:1;padding:4px 0;font-size:14px;min-height:0}
 .stk.child{margin-left:22px;border-left:4px solid #8fb3dc}.stk-place{display:inline-block;background:#6b4f1d;color:#fff;border-radius:6px;padding:1px 6px;font-size:12px;margin-right:4px}
 .stk-code{display:inline-block;background:#1b4f8a;color:#fff;border-radius:6px;padding:1px 6px;font-size:13px;margin-right:4px}.stk-wait{color:#b26a00;font-size:12px}
 .stk-d{margin-top:10px;border-top:1px dashed #ccc;padding-top:8px}.stk-d .row{align-items:center}.stk-d input{margin:0}
@@ -107,7 +108,7 @@ input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border
     <p class="note" id="candStatus"></p>
   </div>
   <p class="note" id="offline"></p>
-  <p class="note" style="text-align:center">版 1/1-5（在庫数・置き場）</p>
+  <p class="note" style="text-align:center">版 1/1-6（在庫数・置き場）</p>
 </main>
 
 <!-- 📦 在庫数（まとめて仕入れた商品・一山買いの中古） -->
@@ -1308,7 +1309,8 @@ function stockView() {
     if (o.op === 'box_add') { const i = list.indexOf(p) + 1 + list.filter(x => x.box === p.code).length; list.splice(i, 0, { photo: (o.photos || [])[0] || '', code: '', ref: o.uid, box: p.code, name: o.name || p.name, cat: p.cat, qty: o.qty, free: o.qty, unit: o.unit || null, kids: [], pend: 1, isNew: 1, spec: p.spec }); p.bqty = (p.bqty || 0) + o.qty; continue; }
     if (o.op === 'place') { p.place = 1; p.bqty = list.filter(x => x.box === p.code).reduce((a, x) => a + x.qty, 0); p.qty = 0; p.free = 0; continue; }
     if (o.op === 'setqty') { const bx = p.box && list.find(x => x.code === p.box); if (bx) bx.bqty += o.qty - p.qty; p.free += o.qty - p.qty; p.qty = o.qty; continue; }
-    if (o.op === 'photo_replace') { p.photo = o.photos[0]; continue; }
+    if (o.op === 'photo_replace') { p.photo = o.photos[0]; p.pfs = []; p.photos = []; continue; }
+    if (o.op === 'photo_order') { p.pfs = o.order.slice(); p.photos = (o.srcs || []).slice(); if (p.photos[0]) p.photo = p.photos[0]; continue; }
     if (p.box && (o.op === 'buy' || (o.op === 'sell' && !o.child))) { const bx = list.find(x => x.code === p.box); if (bx) bx.bqty += o.op === 'buy' ? o.qty : -o.qty; }
     if (o.op === 'buy') { p.qty += o.qty; p.free += o.qty; }
     else if (o.op === 'sell' && !o.child) { p.qty -= o.qty; p.free -= o.qty; }
@@ -1322,7 +1324,7 @@ function stockView() {
 }
 const opLabel = o => o.code || ((stockOpsL.find(x => x.uid === o.ref) || {}).name || '（登録した商品）');
 const opDesc = o => o.op === 'register' ? `登録：${o.name}（${o.kind === 'used' ? '1個ずつ' : '新品'}）${o.qty}個` : o.op === 'buy' ? `仕入れ：${opLabel(o)} ＋${o.qty}個`
-  : o.op === 'box_add' ? `置き場に子を足す：${opLabel(o)} ← ${o.name || ''} ${o.qty}個` : o.op === 'place' ? `置き場（親）にする：${opLabel(o)}` : o.op === 'setqty' ? `数を直す：${opLabel(o)} → ${o.qty}個` : o.op === 'photo_replace' ? `写真を入れ替え：${opLabel(o)} ${o.photos.length}枚`
+  : o.op === 'box_add' ? `置き場に子を足す：${opLabel(o)} ← ${o.name || ''} ${o.qty}個` : o.op === 'place' ? `置き場（親）にする：${opLabel(o)}` : o.op === 'setqty' ? `数を直す：${opLabel(o)} → ${o.qty}個` : o.op === 'photo_replace' ? `写真を入れ替え：${opLabel(o)} ${o.photos.length}枚` : o.op === 'photo_order' ? `写真の順番：${opLabel(o)}`
   : o.op === 'sell' ? `売れた：${opLabel(o)}${o.child ? '' : ' −' + o.qty + '個'}` : o.op === 'child' ? `値段・キズ：${o.code}（${'p' in o ? yenS(toNum(o.p) || null) : ''}${'c' in o ? ' ' + o.c : ''}）` : o.op === 'spec' ? `商品説明：${opLabel(o)}` : o.op === 'photo' ? `見本の写真：${opLabel(o)} ${o.photos.length}枚` : `中古を足す：${opLabel(o)} ${o.rows.length}個`;
 function renderStock() {
   const box = $('#stkList'), q = hwS($('#stkQ').value).toUpperCase(), list = stockView();
@@ -1355,11 +1357,11 @@ function renderStock() {
       d.innerHTML = p.place ? `<div class="box-sum"><b>🗄 この置き場の中身</b>${bkids.length ? bkids.map(k => `<div class="box-row" data-k="${escL(k.code || 'ref:' + k.ref)}">${k.photo ? `<img src="${escL(k.photo)}" alt="">` : ''}<span>${k.code ? `<span class="stk-code">${escL(k.code)}</span>` : ''}${escL(k.name)}${k.unit ? `<br><small>売値 ${yenS(k.unit)}（税抜）</small>` : ''}</span><b>${k.free}<small>個</small></b></div><button type="button" class="kph" data-k="${escL(k.code || 'ref:' + k.ref)}">📷 この子の写真を足す <small>（何枚でも・今${k.np || (k.photo ? 1 : 0)}枚）</small></button>`).join('') : '<p class="note" style="margin:4px 0">まだ子がありません。下の「＋ この置き場に子を足す」で入れてください。</p>'}</div>`
         + `<p class="note" style="margin:0 0 6px">🗄 置き場（親）です。カタログには出ません。在庫は下に並んだ「子」で数えます。写真は親と子で別々です。</p>`
         + `<button type="button" class="boxadd primary" style="width:100%">＋ この置き場に子を足す（個数で）</button><div class="boxf"></div>`
-        + `<button type="button" class="addph" style="margin-top:8px;width:100%">📷 親の写真を足す</button><button type="button" class="repph" style="margin-top:8px;width:100%">🔁 親の写真を入れ替える</button><button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin"><input type="file" accept="image/*" multiple class="hidden phrep">`
+        + `<button type="button" class="addph" style="margin-top:8px;width:100%">📷 親の写真を足す</button><button type="button" class="repph" style="margin-top:8px;width:100%">🔁 親の写真を入れ替える</button>${(p.pfs || []).length > 1 ? '<button type="button" class="ordph" style="margin-top:8px;width:100%">🔀 親の写真の順番を変える</button>' : ''}<div class="ordf"></div><button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin"><input type="file" accept="image/*" multiple class="hidden phrep">`
         : stkSpecHtml(p.spec) + (p.box ? `<p class="note" style="margin:0 0 4px">🗄 置き場 ${escL(p.box)} の子</p>` : '') + (!used ? `<p class="note" style="margin:0 0 4px">新品（数で管理）${p.unit ? '・売値 ' + yenS(p.unit) + '（税抜）' : ''}</p>
         <div class="row"><input class="n" inputmode="numeric" placeholder="数" style="flex:0 0 5em"><button type="button" class="buy">＋ 仕入れた</button><button type="button" class="sell">− 売れた</button></div><button type="button" class="setq" style="margin-top:8px;width:100%">🔢 在庫数を直す（数えた数にする）</button>` : '')
         + (p.kids.length ? `<p class="note" style="margin:10px 0 0">1個ずつ（中古） ${p.kids.length}個</p>` + p.kids.map((k, i) => `<div class="stk-kid" data-i="${i}"><b>${escL(k.code || '（番号はMacで）')}</b><span>${yenS(k.price)} ${escL(k.cond)}${k.rsv ? ' <span class="stk-wait">予約中</span>' : ''}</span><span></span>${k.code ? `<div class="ops"><button type="button" class="ksell">売れた</button><button type="button" class="kedit">値段・キズを直す</button></div>` : ''}</div>`).join('') : '')
-        + (p.box ? '' : `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button>`) + `<button type="button" class="addph" style="margin-top:8px;width:100%">📷 写真を足す（何枚でも・今${p.np || (p.photo ? 1 : 0)}枚）</button><button type="button" class="repph" style="margin-top:8px;width:100%">🔁 写真を入れ替える</button><input type="file" accept="image/*" multiple class="hidden phrep">`
+        + (p.box ? '' : `<button type="button" class="addk" style="margin-top:8px;width:100%">＋ 中古を1個ずつ足す</button>`) + `<button type="button" class="addph" style="margin-top:8px;width:100%">📷 写真を足す（何枚でも・今${p.np || (p.photo ? 1 : 0)}枚）</button><button type="button" class="repph" style="margin-top:8px;width:100%">🔁 写真を入れ替える</button>${(p.pfs || []).length > 1 ? '<button type="button" class="ordph" style="margin-top:8px;width:100%">🔀 写真の順番を変える</button>' : ''}<div class="ordf"></div><input type="file" accept="image/*" multiple class="hidden phrep">`
         + (!p.box && !p.kids.length && p.code ? `<button type="button" class="mkplace" style="margin-top:8px;width:100%">🗄 置き場（親）にする</button>` : '') + `<button type="button" class="spe" style="margin-top:8px;width:100%">📝 商品説明・シリーズを${p.spec ? '直す' : '入れる'}</button><div class="spf"></div><input type="file" accept="image/*" multiple class="hidden phin">`;
       const n = () => { const v = toNum(d.querySelector('.n').value); if (!v) { alert('数を入れてください'); return 0; } return v; };
       if (p.place) {
@@ -1376,6 +1378,7 @@ function renderStock() {
       }
       const sq = d.querySelector('.setq'); if (sq) sq.onclick = () => { const v = prompt(`${p.name}\n今、実際にある数は何個ですか？（今の記録 ${p.qty}個）`, p.qty); if (v === null) return; const n2 = toNum(v); if (n2 === '' || n2 === undefined || isNaN(+n2)) { alert('数を入れてください'); return; } addStockOp({ op: 'setqty', ...tgt, qty: +n2 }, `${p.name} の在庫を ${+n2}個 に直しました`); };
       d.querySelector('.repph').onclick = () => d.querySelector('.phrep').click();
+      const ob = d.querySelector('.ordph'); if (ob) ob.onclick = () => stkOrderForm(d.querySelector('.ordf'), p, tgt);
       d.querySelector('.phrep').onchange = async e => { toast('写真を入れています…'); const ph = await stkPhotosFrom(e.target); if (ph.length && confirm(`今の写真を消して、選んだ${ph.length}枚に入れ替えますか？`)) addStockOp({ op: 'photo_replace', ...tgt, photos: ph }, `${p.name} の写真を入れ替えました`); };
       if (!used && !p.place) {
         d.querySelector('.buy').onclick = () => { const v = n(); if (v) addStockOp({ op: 'buy', ...tgt, qty: v }, `${p.name} を ${v}個 仕入れました`); };
@@ -1401,6 +1404,21 @@ function renderStock() {
     }
     box.appendChild(el);
   }
+}
+// 写真の順番を変える（1枚目が一覧・カタログの写真）
+function stkOrderForm(box, p, tgt) {
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  let ord = (p.pfs || []).map((f, i) => ({ f, src: (p.photos || [])[i] || '' }));
+  const draw = () => {
+    box.innerHTML = `<div class="stk-ord"><p class="note" style="margin:6px 0">◀ ▶ で動かします。<b>1枚目</b>が一覧とカタログの写真になります。</p><div class="ord-list">${ord.map((x, i) => `<div class="ord-it">${x.src ? `<img src="${escL(x.src)}" alt="">` : '<span class="ord-no">写真</span>'}<small>${i === 0 ? '⭐1枚目' : i + 1 + '枚目'}</small><div><button type="button" data-l="${i}"${i ? '' : ' disabled'}>◀</button>${i ? `<button type="button" data-f="${i}">⭐</button>` : ''}<button type="button" data-r="${i}"${i < ord.length - 1 ? '' : ' disabled'}>▶</button></div></div>`).join('')}</div>
+      <div class="row"><button type="button" class="ocancel">やめる</button><button type="button" class="osave primary">この順番にする</button></div></div>`;
+    box.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const i = +b.dataset.l; [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(); });
+    box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const i = +b.dataset.r; [ord[i + 1], ord[i]] = [ord[i], ord[i + 1]]; draw(); });
+    box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const i = +b.dataset.f; ord.unshift(...ord.splice(i, 1)); draw(); });
+    box.querySelector('.ocancel').onclick = () => { box.innerHTML = ''; };
+    box.querySelector('.osave').onclick = () => addStockOp({ op: 'photo_order', ...tgt, order: ord.map(x => x.f), srcs: ord.map(x => x.src) }, `${p.name} の写真の順番を変えました`);
+  };
+  draw();
 }
 // 置き場（親）に子を足す：名前・数・写真（写真は子だけ）
 function stkBoxForm(box, p) {
